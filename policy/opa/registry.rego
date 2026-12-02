@@ -9,8 +9,7 @@
 
 package kestrel.acr
 
-import future.keywords.contains
-import future.keywords.if
+import rego.v1
 
 # Approved registry prefix — matches ACR login server pattern
 approved_registry_prefix := "kslacr"

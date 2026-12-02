@@ -1,8 +1,9 @@
 # tagging_test.rego
-# Tests for tagging.rego
+# Tests for tagging.rego — compatible with OPA v0.65+ (Rego v1)
 
 package kestrel.tagging_test
 
+import rego.v1
 import data.kestrel.tagging
 
 # --- Compliant: all mandatory tags present ---

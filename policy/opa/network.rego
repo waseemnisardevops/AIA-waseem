@@ -5,8 +5,7 @@
 
 package kestrel.network
 
-import future.keywords.contains
-import future.keywords.if
+import rego.v1
 
 # Key Vault must not be publicly accessible (R1)
 deny contains msg if {

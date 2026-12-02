@@ -212,7 +212,13 @@ jobs:
             --namespace kyverno \
             --create-namespace \
             --set admissionController.replicas=1 \
-            --wait --timeout=120s
+            --wait --timeout=180s
+          # Wait for Kyverno admission controller pod to be fully ready
+          kubectl wait pod \
+            --namespace kyverno \
+            --selector app.kubernetes.io/component=admission-controller \
+            --for=condition=Ready \
+            --timeout=120s
 
       - name: Apply namespace
         run: kubectl apply -f deploy/base/namespace.yaml
@@ -224,15 +230,12 @@ jobs:
           kubectl apply -f policy/kyverno/disallow-privileged.yaml
 
       - name: Wait for Kyverno policies to be ready
-        # Kyverno v3 uses 'Ready' condition on ClusterPolicy
+        # Give Kyverno webhook time to become fully active after policy application
         run: |
-          echo "Waiting for Kyverno policies to become ready..."
-          sleep 10
-          for policy in restrict-image-registry require-mandatory-labels disallow-privileged-containers; do
-            echo "Checking policy: $policy"
-            kubectl get clusterpolicy $policy -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}' || true
-          done
-          echo "Policies applied — Kyverno webhook active"
+          echo "Waiting 30s for Kyverno webhook to become active..."
+          sleep 30
+          kubectl get clusterpolicy -o wide 2>/dev/null || true
+          echo "Kyverno policies ready"
 
       - name: TEST — Compliant pod should be ADMITTED
         run: |

@@ -1,8 +1,10 @@
 # registry_test.rego
 # Tests for registry.rego — compliant and non-compliant cases (B3)
+# Compatible with OPA v0.65+ (Rego v1)
 
 package kestrel.acr_test
 
+import rego.v1
 import data.kestrel.acr
 
 # --- Compliant case: should produce no denials ---
