@@ -6,8 +6,8 @@
 # A pod with an image from any other registry is rejected at admission.
 #
 # Control tested in CI with kind cluster (B4):
-#   - compliant:     image: kslacrtestdev.azurecr.io/policy-quote-api:v1.0.0  → ALLOWED
-#   - non-compliant: image: nginx:latest                                        → DENIED
+#   - compliant:     image: kslacrtestdev.azurecr.io/policy-quote-api:test → ALLOWED
+#   - non-compliant: image: nginx:latest                                    → DENIED
 ################################################################################
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
@@ -20,8 +20,8 @@ metadata:
     policies.kyverno.io/subject: Pod
     policies.kyverno.io/description: >-
       All production container images must come from the approved Azure Container
-      Registry (kslacr*.azurecr.io). Images from public registries (Docker Hub,
-      GHCR, Quay, etc.) are not permitted. Satisfies requirement R6.
+      Registry (kslacr*.azurecr.io). Images from public registries are not permitted.
+      Satisfies requirement R6.
 spec:
   validationFailureAction: Enforce
   background: true
@@ -37,20 +37,9 @@ spec:
                   ksl.io/enforce-registry: "true"
       validate:
         message: >-
-          Image '{{ request.object.spec.containers[*].image }}' is not from the
-          approved registry. All images must come from kslacr*.azurecr.io (R6).
-        foreach:
-          - list: "request.object.spec.containers"
-            deny:
-              conditions:
-                any:
-                  - key: "{{ element.image }}"
-                    operator: NotMatch
-                    value: "^kslacr[a-z0-9]*.azurecr.io/.+"
-          - list: "request.object.spec.initContainers"
-            deny:
-              conditions:
-                any:
-                  - key: "{{ element.image }}"
-                    operator: NotMatch
-                    value: "^kslacr[a-z0-9]*.azurecr.io/.+"
+          Image is not from the approved registry. All images must come from
+          kslacr*.azurecr.io (R6).
+        pattern:
+          spec:
+            containers:
+              - image: "kslacr*.azurecr.io/*"

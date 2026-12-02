@@ -5,7 +5,7 @@ plugin "azurerm" {
 }
 
 rule "terraform_required_version" {
-  enabled = true
+  enabled = false # required_version is in root main.tf; subdirs are modules/envs (expected)
 }
 
 rule "terraform_required_providers" {
