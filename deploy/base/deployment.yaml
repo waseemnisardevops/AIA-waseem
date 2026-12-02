@@ -1,0 +1,118 @@
+################################################################################
+# Deployment — policy-quote-api
+# Demonstrates:
+#   - Workload Identity (R3): serviceAccountName links to Azure MI
+#   - CSI secret mount (B5): secret from Key Vault, no stored credential
+#   - Non-root, read-only rootfs (R6)
+#   - Mandatory labels (R12)
+#   - Resource limits (operational hygiene, R11)
+################################################################################
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: policy-quote-api
+  namespace: policy-quote-api
+  labels:
+    app: policy-quote-api
+    bu-code: "platform"
+    data-class: "Internal"
+    cost-centre: "CC-PLATFORM-001"
+    owner: "platform-team@kestrellife.example"
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: policy-quote-api
+  template:
+    metadata:
+      labels:
+        app: policy-quote-api
+        azure.workload.identity/use: "true"
+        bu-code: "platform"
+        data-class: "Internal"
+        cost-centre: "CC-PLATFORM-001"
+        owner: "platform-team@kestrellife.example"
+    spec:
+      serviceAccountName: policy-quote-api-sa
+
+      # R6: Security context — non-root, read-only filesystem
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: policy-quote-api
+          # Image built and signed by the approved pipeline (R6)
+          # Substituted at deploy time by CI: kslacr<env>.azurecr.io/policy-quote-api:<sha>
+          image: "${ACR_LOGIN_SERVER}/policy-quote-api:${IMAGE_TAG}"
+          imagePullPolicy: Always
+
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+
+          # R6: Security context — no privilege escalation
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+          # R11: Resource limits (prevent noisy neighbour in shared cluster)
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "250m"
+              memory: "128Mi"
+
+          # Health probes
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+
+          # B5: Secret mounted from Key Vault via CSI driver
+          volumeMounts:
+            - name: secrets-store
+              mountPath: /mnt/secrets
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        # B5: CSI driver volume — Key Vault secret synced without stored credential
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: policy-quote-api-secrets
+        # Writable tmp (required for distroless with read-only rootfs)
+        - name: tmp
+          emptyDir: {}
+
+      # Tolerate zone failures
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: policy-quote-api

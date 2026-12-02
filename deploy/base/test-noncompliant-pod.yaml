@@ -1,0 +1,27 @@
+################################################################################
+# TEST: Non-compliant pod manifest — should be DENIED by Kyverno policies
+# Used in CI (kind cluster) to verify policies block invalid workloads (B4)
+#
+# Violations:
+#   1. Image from Docker Hub (not approved ACR) — violates restrict-image-registry
+#   2. Missing mandatory labels — violates require-mandatory-labels
+#   3. Runs as root — violates disallow-privileged-containers
+################################################################################
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-noncompliant
+  namespace: policy-quote-api
+  labels:
+    app: test-noncompliant
+    # Missing: bu-code, data-class, cost-centre, owner
+spec:
+  containers:
+    - name: app
+      # Non-compliant: public Docker Hub image (not from approved ACR)
+      image: nginx:latest
+      securityContext:
+        # Non-compliant: runs as root
+        runAsUser: 0
+        privileged: false
+  restartPolicy: Never

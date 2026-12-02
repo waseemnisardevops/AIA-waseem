@@ -1,0 +1,29 @@
+output "resource_group_name" {
+  value       = azurerm_resource_group.platform.name
+  description = "Platform resource group name"
+}
+
+output "aks_cluster_name" {
+  value       = module.aks.cluster_name
+  description = "AKS cluster name"
+}
+
+output "aks_oidc_issuer_url" {
+  value       = module.aks.oidc_issuer_url
+  description = "AKS OIDC issuer URL (for workload identity federation)"
+}
+
+output "acr_login_server" {
+  value       = module.acr.acr_login_server
+  description = "ACR login server FQDN"
+}
+
+output "key_vault_uri" {
+  value       = module.keyvault.key_vault_uri
+  description = "Key Vault URI"
+}
+
+output "policy_quote_api_client_id" {
+  value       = azurerm_user_assigned_identity.policy_quote_api.client_id
+  description = "Client ID for policy-quote-api workload identity"
+}

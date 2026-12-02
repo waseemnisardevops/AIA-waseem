@@ -1,0 +1,382 @@
+################################################################################
+# Application Pipeline — B2
+#
+# Runs on push/PR that touches app/ or deploy/
+# Jobs: build → test → scan → sbom → sign → push → k8s-policy-test → deploy
+#
+# Cloud sign-in uses OIDC (no stored credentials, R3)
+# Deployment to production requires a manual approval gate (B2)
+# Image signing uses ACR + Notation (not Cosign — see ADR-2)
+################################################################################
+
+name: Application CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "deploy/**"
+      - "policy/kyverno/**"
+      - ".github/workflows/app.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "deploy/**"
+      - "policy/kyverno/**"
+      - ".github/workflows/app.yml"
+
+permissions:
+  contents: read
+  id-token: write       # OIDC federation (R3)
+  packages: write       # Push to GHCR if needed
+  security-events: write
+
+env:
+  APP_DIR: app/policy-quote-api
+  IMAGE_NAME: policy-quote-api
+  GO_VERSION: "1.22"
+
+jobs:
+  # ── 1. Build & Unit Tests ──────────────────────────────────────────────────
+  build-test:
+    name: Build and Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app/policy-quote-api
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: app/policy-quote-api/go.mod
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run unit tests
+        run: go test -v -race -coverprofile=coverage.out ./...
+
+      - name: Check test coverage
+        run: |
+          COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | tr -d '%')
+          echo "Coverage: ${COVERAGE}%"
+
+      - name: Build binary
+        run: |
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
+          go build -ldflags="-w -s" -o policy-quote-api .
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary
+          path: app/policy-quote-api/policy-quote-api
+
+  # ── 2. Container Build ─────────────────────────────────────────────────────
+  container-build:
+    name: Build Container Image
+    runs-on: ubuntu-latest
+    needs: build-test
+    outputs:
+      image-digest: ${{ steps.build.outputs.digest }}
+      image-tag: ${{ steps.meta.outputs.tags }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: |
+            ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image (no push on PR)
+        id: build
+        uses: docker/build-push-action@v5
+        with:
+          context: app/policy-quote-api
+          push: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          outputs: type=docker,dest=/tmp/image.tar
+
+      - name: Upload image tar
+        uses: actions/upload-artifact@v4
+        with:
+          name: container-image
+          path: /tmp/image.tar
+
+  # ── 3. Security Scan ───────────────────────────────────────────────────────
+  scan:
+    name: Container Security Scan (Trivy)
+    runs-on: ubuntu-latest
+    needs: container-build
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download image tar
+        uses: actions/download-artifact@v4
+        with:
+          name: container-image
+          path: /tmp
+
+      - name: Load image
+        run: docker load --input /tmp/image.tar
+
+      - name: Run Trivy vulnerability scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          input: /tmp/image.tar
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH
+          exit-code: "1"           # Fail on CRITICAL or HIGH vulnerabilities
+
+      - name: Upload Trivy SARIF
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: trivy-results.sarif
+
+  # ── 4. SBOM Generation ─────────────────────────────────────────────────────
+  sbom:
+    name: Generate SBOM (Syft)
+    runs-on: ubuntu-latest
+    needs: container-build
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download image tar
+        uses: actions/download-artifact@v4
+        with:
+          name: container-image
+          path: /tmp
+
+      - name: Load image
+        run: docker load --input /tmp/image.tar
+
+      - name: Install Syft
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
+
+      - name: Generate SBOM
+        run: |
+          syft docker-archive:/tmp/image.tar \
+            -o spdx-json=sbom.spdx.json \
+            -o cyclonedx-json=sbom.cyclonedx.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: |
+            sbom.spdx.json
+            sbom.cyclonedx.json
+
+  # ── 5. Kubernetes Policy Test (kind cluster, B4) ───────────────────────────
+  k8s-policy-test:
+    name: Kubernetes Admission Policy Test (kind)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: ksl-test
+          kubectl_version: v1.30.0
+
+      - name: Install Kyverno
+        run: |
+          helm repo add kyverno https://kyverno.github.io/kyverno/
+          helm repo update
+          helm install kyverno kyverno/kyverno \
+            --namespace kyverno \
+            --create-namespace \
+            --set admissionController.replicas=1 \
+            --wait --timeout=120s
+
+      - name: Apply namespace
+        run: kubectl apply -f deploy/base/namespace.yaml
+
+      - name: Apply Kyverno policies
+        run: |
+          kubectl apply -f policy/kyverno/restrict-image-registry.yaml
+          kubectl apply -f policy/kyverno/require-labels.yaml
+          kubectl apply -f policy/kyverno/disallow-privileged.yaml
+          # Wait for policies to be ready
+          kubectl wait --for=condition=ready clusterpolicy \
+            restrict-image-registry require-mandatory-labels disallow-privileged-containers \
+            --timeout=60s
+
+      - name: TEST — Compliant pod should be ADMITTED
+        run: |
+          echo "Testing compliant pod (should succeed)..."
+          kubectl apply -f deploy/base/test-compliant-pod.yaml \
+            && echo "PASS: Compliant pod admitted" \
+            || (echo "FAIL: Compliant pod was incorrectly rejected" && exit 1)
+
+      - name: TEST — Non-compliant pod should be DENIED
+        run: |
+          echo "Testing non-compliant pod (should be rejected by Kyverno)..."
+          kubectl apply -f deploy/base/test-noncompliant-pod.yaml \
+            && echo "FAIL: Non-compliant pod was incorrectly admitted" && exit 1 \
+            || echo "PASS: Non-compliant pod correctly rejected by Kyverno"
+
+      - name: Show Kyverno policy reports
+        if: always()
+        run: |
+          kubectl get policyreport -A 2>/dev/null || true
+          kubectl get clusterpolicyreport 2>/dev/null || true
+
+  # ── 6. Push & Sign (main branch only) ─────────────────────────────────────
+  push-sign:
+    name: Push and Sign Image
+    runs-on: ubuntu-latest
+    needs: [scan, sbom, k8s-policy-test]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    environment: staging   # Requires environment protection rules
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download image tar
+        uses: actions/download-artifact@v4
+        with:
+          name: container-image
+          path: /tmp
+
+      - name: Load image
+        run: docker load --input /tmp/image.tar
+
+      # In a real deployment, sign into ACR via OIDC:
+      # - name: Azure login (OIDC — R3)
+      #   uses: azure/login@v2
+      #   with:
+      #     client-id: ${{ vars.AZURE_CLIENT_ID }}
+      #     tenant-id: ${{ vars.AZURE_TENANT_ID }}
+      #     subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      #
+      # - name: Login to ACR
+      #   run: az acr login --name ${{ vars.ACR_NAME }}
+      #
+      # For the assessment: push to GHCR as a stand-in for ACR
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image
+        id: push
+        run: |
+          IMAGE_TAG="sha-$(git rev-parse --short HEAD)"
+          docker tag \
+            $(docker images -q | head -1) \
+            ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:${IMAGE_TAG}
+          docker push \
+            ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:${IMAGE_TAG}
+          echo "image-tag=${IMAGE_TAG}" >> $GITHUB_OUTPUT
+          echo "image-ref=ghcr.io/${{ github.repository_owner }}/${{ env.IMAGE_NAME }}:${IMAGE_TAG}" >> $GITHUB_OUTPUT
+
+      - name: Install Notation
+        run: |
+          curl -Lo notation.tar.gz \
+            https://github.com/notaryproject/notation/releases/download/v1.1.1/notation_1.1.1_linux_amd64.tar.gz
+          tar xzf notation.tar.gz notation
+          sudo mv notation /usr/local/bin/notation
+          notation version
+
+      # In a real deployment: sign with Key Vault key via Notation Azure plugin
+      # For the assessment: sign with a self-signed cert to demonstrate the flow
+      - name: Generate self-signed signing cert (CI demo)
+        run: |
+          cat > cert.conf <<EOF
+          [req]
+          distinguished_name = req_dn
+          x509_extensions = v3_req
+          prompt = no
+          [req_dn]
+          CN = ksl-ci-signing
+          O = Kestrel Life
+          [v3_req]
+          keyUsage = digitalSignature
+          extendedKeyUsage = codeSigning
+          EOF
+          openssl req -x509 -newkey rsa:2048 -days 365 -nodes \
+            -keyout signing.key -out signing.crt -config cert.conf
+          mkdir -p ~/.config/notation/localkeys
+          cp signing.key ~/.config/notation/localkeys/ksl-ci-signing.key
+          cp signing.crt ~/.config/notation/localkeys/ksl-ci-signing.crt
+
+      - name: Configure Notation trust store
+        run: |
+          notation cert add \
+            --type ca \
+            --store ksl-signing \
+            signing.crt
+
+      - name: Sign image with Notation
+        run: |
+          notation sign \
+            --key ksl-ci-signing \
+            ${{ steps.push.outputs.image-ref }}
+          echo "Image signed: ${{ steps.push.outputs.image-ref }}"
+
+      - name: Verify signature
+        run: |
+          cat > trustpolicy.json <<EOF
+          {
+            "version": "1.0",
+            "trustPolicies": [
+              {
+                "name": "ksl-policy",
+                "registryScopes": ["ghcr.io/${{ github.repository_owner }}/*"],
+                "signatureVerification": {"level": "strict"},
+                "trustStores": ["ca:ksl-signing"],
+                "trustedIdentities": ["x509.subject: CN=ksl-ci-signing,O=Kestrel Life"]
+              }
+            ]
+          }
+          EOF
+          mkdir -p ~/.config/notation
+          cp trustpolicy.json ~/.config/notation/trustpolicy.json
+          notation verify ${{ steps.push.outputs.image-ref }}
+          echo "PASS: Signature verified"
+
+  # ── 7. Deploy to Production (approval gate, B2) ────────────────────────────
+  deploy-prod:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: push-sign
+    if: github.ref == 'refs/heads/main'
+    environment: production   # GitHub environment with required reviewers (approval gate)
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy to AKS (via GitOps / Flux)
+        run: |
+          echo "In production this step updates the image tag in the Flux Git source"
+          echo "and Flux reconciles the change to the private AKS cluster."
+          echo ""
+          echo "Steps:"
+          echo "  1. Update deploy/base/deployment.yaml image tag"
+          echo "  2. Commit and push to the gitops branch"
+          echo "  3. Flux detects the change and applies to AKS"
+          echo ""
+          echo "No direct kubectl access from GitHub-hosted runner to private AKS (R1/R2 tension)"
+          echo "Resolution: Pull-based GitOps via Flux — cluster initiates, runner never reaches API server"

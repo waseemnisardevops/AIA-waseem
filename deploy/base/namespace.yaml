@@ -1,0 +1,12 @@
+################################################################################
+# Namespace for policy-quote-api
+# Label ksl.io/enforce-registry: "true" triggers the Kyverno registry policy
+################################################################################
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: policy-quote-api
+  labels:
+    ksl.io/enforce-registry: "true"
+    ksl.io/bu-code: "platform"
+    ksl.io/data-class: "Internal"

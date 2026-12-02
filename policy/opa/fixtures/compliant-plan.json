@@ -1,0 +1,67 @@
+{
+  "resource_changes": [
+    {
+      "address": "module.acr.azurerm_container_registry.this",
+      "type": "azurerm_container_registry",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "login_server": "kslacrtestdev.azurecr.io",
+          "public_network_access_enabled": false,
+          "admin_enabled": false
+        }
+      }
+    },
+    {
+      "address": "module.keyvault.azurerm_key_vault.this",
+      "type": "azurerm_key_vault",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "public_network_access_enabled": false,
+          "purge_protection_enabled": true,
+          "network_acls": [
+            { "default_action": "Deny", "bypass": "AzureServices" }
+          ],
+          "tags": {
+            "bu-code":     "platform",
+            "data-class":  "Internal",
+            "cost-centre": "CC-PLATFORM-001",
+            "owner":       "platform-team@kestrellife.example"
+          }
+        }
+      }
+    },
+    {
+      "address": "module.aks.azurerm_kubernetes_cluster.this",
+      "type": "azurerm_kubernetes_cluster",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "private_cluster_enabled": true,
+          "tags": {
+            "bu-code":     "platform",
+            "data-class":  "Internal",
+            "cost-centre": "CC-PLATFORM-001",
+            "owner":       "platform-team@kestrellife.example"
+          }
+        }
+      }
+    },
+    {
+      "address": "azurerm_resource_group.platform",
+      "type": "azurerm_resource_group",
+      "change": {
+        "actions": ["create"],
+        "after": {
+          "tags": {
+            "bu-code":     "platform",
+            "data-class":  "Internal",
+            "cost-centre": "CC-PLATFORM-001",
+            "owner":       "platform-team@kestrellife.example"
+          }
+        }
+      }
+    }
+  ]
+}

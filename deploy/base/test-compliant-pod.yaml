@@ -1,0 +1,37 @@
+################################################################################
+# TEST: Compliant pod manifest — should be ADMITTED by Kyverno policies
+# Used in CI (kind cluster) to verify policies allow correct workloads (B4)
+################################################################################
+apiVersion: v1
+kind: Pod
+metadata:
+  name: test-compliant
+  namespace: policy-quote-api
+  labels:
+    app: test-compliant
+    bu-code: "platform"
+    data-class: "Internal"
+    cost-centre: "CC-PLATFORM-001"
+    owner: "platform-team@kestrellife.example"
+spec:
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+  containers:
+    - name: app
+      # Approved registry — matches kslacr*.azurecr.io pattern
+      image: kslacrtestdev.azurecr.io/policy-quote-api:test
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop:
+            - ALL
+      resources:
+        requests:
+          cpu: "10m"
+          memory: "16Mi"
+        limits:
+          cpu: "100m"
+          memory: "64Mi"
+  restartPolicy: Never

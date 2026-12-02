@@ -1,0 +1,34 @@
+################################################################################
+# Kyverno ClusterPolicy: Require Mandatory Labels (R12)
+# All workload pods must carry the mandatory labels for cost/compliance tracking.
+################################################################################
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-mandatory-labels
+  annotations:
+    policies.kyverno.io/title: Require Mandatory Labels
+    policies.kyverno.io/category: Compliance
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/description: >-
+      All pods must carry the labels: bu-code, data-class, cost-centre, owner.
+      Satisfies requirement R12.
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: check-mandatory-labels
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+      validate:
+        message: "Pod must have labels: bu-code, data-class, cost-centre, owner (R12)"
+        pattern:
+          metadata:
+            labels:
+              bu-code: "?*"
+              data-class: "?*"
+              cost-centre: "?*"
+              owner: "?*"
