@@ -208,12 +208,16 @@ jobs:
         run: |
           helm repo add kyverno https://kyverno.github.io/kyverno/
           helm repo update
+          # Pin to 3.2.x — Kyverno v1.20 (chart 3.3+) removed kyverno.io/v1 ClusterPolicy
+          # and requires migration to policies.kyverno.io types (CEL-based).
+          # 3.2.x is the last version supporting kyverno.io/v1 ClusterPolicy.
           helm install kyverno kyverno/kyverno \
+            --version "3.2.7" \
             --namespace kyverno \
             --create-namespace \
             --set admissionController.replicas=1 \
             --wait --timeout=180s
-          # Wait for Kyverno admission controller pod to be fully ready
+          # Wait for admission controller pod to be fully ready
           kubectl wait pod \
             --namespace kyverno \
             --selector app.kubernetes.io/component=admission-controller \
