@@ -255,6 +255,28 @@ jobs:
             exit 1
           } || echo "PASS: Non-compliant pod correctly rejected by Kyverno"
 
+      # ── B5: runtime secret + rotation, under the same admission policies ──
+      - name: Build app image and load into kind
+        run: |
+          # Tagged with the approved registry name so Kyverno's registry policy applies to it
+          docker build -t kslacrtestdev.azurecr.io/policy-quote-api:ci app/policy-quote-api
+          kind load docker-image kslacrtestdev.azurecr.io/policy-quote-api:ci --name ksl-test
+
+      - name: Deploy the real app manifests (kind overlay)
+        run: |
+          # The test pods from the admission tests are no longer needed
+          kubectl -n policy-quote-api delete pod test-compliant --ignore-not-found
+          kubectl apply -k deploy/overlays/kind
+
+      - name: TEST — secret is read at runtime and a rotated secret reaches the pod
+        run: ./deploy/overlays/kind/test-rotation.sh
+
+      - name: Debug on failure
+        if: failure()
+        run: |
+          kubectl -n policy-quote-api get pods,events 2>/dev/null | tail -30 || true
+          kubectl -n policy-quote-api logs deploy/policy-quote-api --tail=30 2>/dev/null || true
+
       - name: Show Kyverno policy reports
         if: always()
         run: |
