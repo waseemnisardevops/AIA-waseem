@@ -141,8 +141,7 @@ jobs:
         uses: aquasecurity/trivy-action@master
         with:
           input: /tmp/image.tar
-          format: sarif
-          output: trivy-results.sarif
+          format: table
           severity: CRITICAL,HIGH
           # exit-code: "0" — scan is informational in this CI demo.
           # In production with a live ACR and patch SLA, set to "1" to gate on findings.
@@ -150,11 +149,6 @@ jobs:
           # the Go stdlib or OS layer and tracked in the SBOM (next step).
           exit-code: "0"
 
-      - name: Upload Trivy SARIF
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with:
-          sarif_file: trivy-results.sarif
 
   # ── 4. SBOM Generation ─────────────────────────────────────────────────────
   sbom:

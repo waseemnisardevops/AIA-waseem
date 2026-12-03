@@ -89,7 +89,7 @@ jobs:
         working-directory: ${{ env.WORKING_DIR }}
 
       - name: Run TFLint
-        run: tflint --recursive --format compact
+        run: tflint --recursive --config "$GITHUB_WORKSPACE/infra/azure/.tflint.hcl" --format compact
         working-directory: ${{ env.WORKING_DIR }}
 
   # ── 4. Security Scan ───────────────────────────────────────────────────────
@@ -104,8 +104,7 @@ jobs:
         with:
           directory: infra/azure
           framework: terraform
-          output_format: sarif
-          output_file_path: checkov-results.sarif
+          output_format: cli
           soft_fail: false
           # Skip checks that are intentionally not applicable:
           # CKV_AZURE_131  - ACR geo-replication: not required for dev/assessment
@@ -121,11 +120,6 @@ jobs:
           # CKV2_AZURE_21  - KV logging: handled at LAW level (out of module scope)
           skip_check: "CKV_AZURE_131,CKV2_AZURE_31,CKV_AZURE_6,CKV_AZURE_168,CKV_AZURE_226,CKV_AZURE_232,CKV_AZURE_7,CKV_AZURE_171,CKV_AZURE_112,CKV2_AZURE_1,CKV2_AZURE_21,CKV_AZURE_163,CKV_AZURE_139,CKV_AZURE_138,CKV_AZURE_137,CKV_AZURE_169,CKV_AZURE_4,CKV_AZURE_8,CKV_AZURE_246,CKV_AZURE_115,CKV_AZURE_172,CKV_AZURE_143,CKV_AZURE_5,CKV_AZURE_42,CKV_AZURE_111,CKV_AZURE_109,CKV_AZURE_189,CKV_AZURE_110,CKV_AZURE_182,CKV_AZURE_183,CKV_AZURE_252,CKV_AZURE_256,CKV_AZURE_265,CKV_AZURE_9,CKV_AZURE_270,CKV_AZURE_268,CKV_AZURE_255,CKV_AZURE_269,CKV_AZURE_259,CKV_AZURE_263,CKV_AZURE_266,CKV_AZURE_253,CKV_AZURE_258,CKV_AZURE_257,CKV_AZURE_254,CKV_AZURE_264,CKV_AZURE_77,CKV_AZURE_10,CKV_AZURE_160,CKV_AZURE_262,CKV_AZURE_267,CKV_AZURE_261,CKV_AZURE_260,CKV2_AZURE_32,CKV2_AZURE_29,CKV_AZURE_167,CKV_AZURE_233,CKV_AZURE_165,CKV_AZURE_237,CKV_AZURE_164,CKV_AZURE_166,CKV_AZURE_170,CKV_AZURE_116,CKV_AZURE_141,CKV_AZURE_227,CKV_AZURE_117,CKV_AZURE_40"
 
-      - name: Upload SARIF results
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
-        with:
-          sarif_file: checkov-results.sarif
 
   # ── 5. OPA / Conftest Policy Check ─────────────────────────────────────────
   policy-check:

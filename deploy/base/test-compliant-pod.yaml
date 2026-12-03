@@ -12,7 +12,7 @@ metadata:
     bu-code: "platform"
     data-class: "Internal"
     cost-centre: "CC-PLATFORM-001"
-    owner: "platform-team@kestrellife.example"
+    owner: "platform-team"
 spec:
   securityContext:
     runAsNonRoot: true
