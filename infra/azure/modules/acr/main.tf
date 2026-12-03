@@ -9,7 +9,22 @@ resource "azurerm_container_registry" "this" {
   resource_group_name = var.resource_group_name
   sku                 = "Premium" # Required for private endpoints and content trust
 
-  admin_enabled = false # Use Workload Identity / RBAC only (R3)
+  admin_enabled = false
+
+  zone_redundancy_enabled = true
+  data_endpoint_enabled   = true
+
+  retention_policy {
+    days    = 30
+    enabled = true
+  }
+
+  # DR: replicate to East Asia (brief: Southeast Asia primary, East Asia DR)
+  georeplications {
+    location                = var.dr_location
+    zone_redundancy_enabled = true
+    tags                    = var.tags
+  } # Use Workload Identity / RBAC only (R3)
 
   # R1: Disable public access; all traffic via private endpoint
   public_network_access_enabled = false

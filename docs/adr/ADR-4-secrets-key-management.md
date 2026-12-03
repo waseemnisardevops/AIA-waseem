@@ -45,17 +45,17 @@ The question is: what is the architecture for key management, secret distributio
 
 ```
 Key Vault CMK (RSA 2048, HSM-backed)
-  └── Encrypts: AKS disk encryption set (etcd, R5)
+  └── Encrypts: Kubernetes Secrets in etcd via the AKS KMS plugin (R5)
+  └── Encrypts: AKS node disks via a Disk Encryption Set (separate from R5)
   └── Encrypts: ACR storage CMK (R4)
-  └── Wraps: individual application secrets (db-password, api-key, etc.)
 ```
 
 ### Rotation without outage (R4)
 
 Key Vault supports key versioning. When a new key version is created by the auto-rotation policy (30 days before expiry):
-1. The new version is activated; the previous version remains usable.
-2. Azure re-encrypts the Disk Encryption Set data key with the new CMK version automatically.
-3. No AKS node restart or etcd disruption occurs — the DEK is re-wrapped transparently.
+1. The new version is activated; previous versions stay available for decrypting existing data.
+2. The AKS KMS plugin and the Disk Encryption Set reference the versionless key ID, so they follow the current version without reconfiguration.
+3. Existing Kubernetes Secrets in etcd stay encrypted under the old key version until they are rewritten. After each rotation the platform team runs `kubectl get secrets -A -o json | kubectl replace -f -` to re-encrypt them under the new version. Until that runs, the old key version must not be disabled or deleted. This is the recovery-relevant step: never delete old versions until re-encryption is confirmed.
 4. For application secrets: the CSI driver polls Key Vault every 2 minutes (configured via `secretRotationInterval` on AKS). When a secret value is updated in Key Vault, the mounted file is updated in place. The application reads the file on the next request — no pod restart required.
 
 ### Credential-free access (R3)

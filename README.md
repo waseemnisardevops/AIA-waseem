@@ -29,7 +29,7 @@ This repository contains the design and implementation of a shared, secure path 
 | CI/CD (China BU) | Self-managed GitLab with RRSA federation (R9, R10) |
 | Deployment | Flux CD (GitOps, pull-based — resolves R1 vs R2 tension) |
 | Secret management | Azure Key Vault + Secrets Store CSI driver (R3, R4, R5) |
-| Image signing | ACR + Notation (Notary v2) + Key Vault signing key (R6) |
+| Image signing | Notation (Notary v2). CI uses a self-signed test cert; production would use a Key Vault key via the Notation plugin (not implemented) |
 | Policy enforcement | Checkov + Conftest (IaC), Azure Policy (cloud), Kyverno (K8s) |
 | Resource prefix | `ksl` |
 | Address space | `10.42.0.0/16` |
@@ -103,10 +103,21 @@ go run .
 
 ---
 
-## Pipeline Job Failures
+## What runs, and what is only designed
 
-| Job | Status | Notes |
-|-----|--------|-------|
-| `plan` (infra) | ⚠️ Expected partial failure | No Azure credentials available; plan runs in mock mode and may fail on provider init. The validate and lint steps confirm the configuration is correct. |
-| `push-sign` (app) | ⏭️ Skipped on PR | Only runs on push to main |
-| `deploy-prod` (app) | ⏭️ Requires manual approval | GitHub `production` environment must have required reviewers configured |
+Both pipelines are green on `main`.
+
+| Area | Status |
+|------|--------|
+| Terraform fmt, validate, TFLint, Checkov (64 pass, 4 documented skips in `infra/azure/.checkov.yaml`) | Runs in CI |
+| OPA unit tests and Conftest on compliant and non-compliant plan fixtures | Runs in CI |
+| Go build and tests, image build, Trivy, Syft SBOM | Runs in CI |
+| Kyverno admission in a kind cluster (compliant pod admitted, non-compliant rejected) | Runs in CI |
+| Notation sign and verify against GHCR | Runs in CI, with a self-signed test cert |
+| `terraform plan` | Syntax-level only. No Azure credentials, so it cannot reach a real plan |
+| Production approval gate | Defined via the `production` environment. Reviewers must be configured in repo settings |
+| Trivy | Reports findings but does not fail the build (`exit-code: 0`) |
+| Flux GitOps deploy (ADR-2) | Designed. The deploy job only prints the steps |
+| Secret rotation reaching the app (B5) | Designed (CSI driver, 2-minute poll). Not demonstrated |
+| Azure Policy definitions (`policy/azure-policy`) | Written, not applied or tested |
+| Alibaba Cloud IaC | Skeleton, not validated |

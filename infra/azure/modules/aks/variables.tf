@@ -84,8 +84,8 @@ variable "user_node_vm_size" {
 
 variable "create_user_node_pool" {
   type        = bool
-  description = "Whether to create an additional user node pool"
-  default     = false
+  description = "Whether to create the user node pool (required: system pool runs critical add-ons only)"
+  default     = true
 }
 
 variable "aks_admin_group_object_ids" {
@@ -98,4 +98,19 @@ variable "tags" {
   type        = map(string)
   description = "Tags to apply to all resources"
   default     = {}
+}
+
+variable "cluster_identity_id" {
+  type        = string
+  description = "User-assigned managed identity ID used by the AKS control plane"
+}
+
+variable "cluster_identity_principal_id" {
+  type        = string
+  description = "Principal ID of the AKS control plane identity"
+}
+
+variable "cmk_versionless_id" {
+  type        = string
+  description = "Versionless Key Vault key ID used for KMS etcd encryption (R5)"
 }

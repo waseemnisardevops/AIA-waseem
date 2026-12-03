@@ -68,6 +68,16 @@ resource "azurerm_subnet_network_security_group_association" "aks_system" {
   network_security_group_id = azurerm_network_security_group.aks_system.id
 }
 
+resource "azurerm_subnet_network_security_group_association" "aks_user" {
+  subnet_id                 = azurerm_subnet.aks_user.id
+  network_security_group_id = azurerm_network_security_group.aks_system.id
+}
+
+resource "azurerm_subnet_network_security_group_association" "private_endpoints" {
+  subnet_id                 = azurerm_subnet.private_endpoints.id
+  network_security_group_id = azurerm_network_security_group.aks_system.id
+}
+
 # --- Private DNS Zones ---
 # Required for private endpoints to resolve internal FQDNs
 

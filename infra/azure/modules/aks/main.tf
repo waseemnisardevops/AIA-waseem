@@ -10,6 +10,12 @@ resource "azurerm_kubernetes_cluster" "this" {
   dns_prefix          = "${var.prefix}-aks-${var.environment}"
   kubernetes_version  = var.kubernetes_version
 
+  sku_tier                  = "Standard" # SLA-backed control plane
+  automatic_channel_upgrade = "patch"
+  local_account_disabled    = true # Entra ID only, no local kubeconfig admin
+  azure_policy_enabled      = true # Azure Policy add-on for Kubernetes
+  disk_encryption_set_id    = azurerm_disk_encryption_set.aks.id
+
   # R1: Private cluster (API server not reachable from public internet)
   private_cluster_enabled = true
   private_dns_zone_id     = var.aks_private_dns_zone_id
@@ -29,6 +35,11 @@ resource "azurerm_kubernetes_cluster" "this" {
     max_count           = 3
     os_disk_size_gb     = 30
     type                = "VirtualMachineScaleSets"
+    max_pods            = 50
+    # Only critical add-ons on the system pool; workloads run on the user pool
+    only_critical_addons_enabled = true
+    # Encrypt temp disks and caches on the VM host (CKV_AZURE_227)
+    enable_host_encryption = true
 
     upgrade_settings {
       max_surge = "33%"
@@ -39,7 +50,16 @@ resource "azurerm_kubernetes_cluster" "this" {
 
   # --- Identity ---
   identity {
-    type = "SystemAssigned"
+    type         = "UserAssigned"
+    identity_ids = [var.cluster_identity_id]
+  }
+
+  # --- R5: Kubernetes Secrets in etcd encrypted with a customer-managed key ---
+  # Uses the AKS KMS plugin. The versionless key ID lets Key Vault rotation (R4)
+  # take effect without reconfiguring the cluster.
+  key_management_service {
+    key_vault_key_id         = var.cmk_versionless_id
+    key_vault_network_access = "Private"
   }
 
   # --- Network Profile ---
@@ -76,6 +96,8 @@ resource "azurerm_kubernetes_cluster" "this" {
 
   tags = var.tags
 
+  depends_on = [azurerm_role_assignment.aks_private_dns, azurerm_role_assignment.aks_network_contributor, azurerm_role_assignment.des_crypto_user]
+
   lifecycle {
     ignore_changes = [
       default_node_pool[0].node_count, # Ignore autoscaler changes
@@ -84,8 +106,9 @@ resource "azurerm_kubernetes_cluster" "this" {
   }
 }
 
-# --- R5: Encrypt etcd with CMK using Disk Encryption Set ---
-# AKS encrypts etcd at rest using Azure Disk Encryption Set backed by Key Vault CMK
+# --- Node OS/data disk encryption with the same CMK (defence in depth) ---
+# This is a Disk Encryption Set. It covers node disks, NOT Kubernetes Secrets;
+# Secrets encryption (R5) is the key_management_service block above.
 
 resource "azurerm_disk_encryption_set" "aks" {
   name                = "${var.prefix}-des-aks-${var.environment}"
@@ -110,16 +133,18 @@ resource "azurerm_role_assignment" "des_crypto_user" {
 # --- User Node Pools (optional — for BU-dedicated compute) ---
 
 resource "azurerm_kubernetes_cluster_node_pool" "user" {
-  count                 = var.create_user_node_pool ? 1 : 0
-  name                  = "user"
-  kubernetes_cluster_id = azurerm_kubernetes_cluster.this.id
-  vm_size               = var.user_node_vm_size
-  vnet_subnet_id        = var.aks_user_subnet_id
-  enable_auto_scaling   = true
-  min_count             = 1
-  max_count             = 10
-  os_disk_size_gb       = 50
-  mode                  = "User"
+  count                  = var.create_user_node_pool ? 1 : 0
+  name                   = "user"
+  kubernetes_cluster_id  = azurerm_kubernetes_cluster.this.id
+  vm_size                = var.user_node_vm_size
+  vnet_subnet_id         = var.aks_user_subnet_id
+  enable_auto_scaling    = true
+  min_count              = 1
+  max_count              = 10
+  os_disk_size_gb        = 50
+  max_pods               = 50
+  enable_host_encryption = true
+  mode                   = "User"
 
   upgrade_settings {
     max_surge = "33%"
@@ -134,7 +159,14 @@ resource "azurerm_kubernetes_cluster_node_pool" "user" {
 resource "azurerm_role_assignment" "aks_network_contributor" {
   scope                = var.vnet_id
   role_definition_name = "Network Contributor"
-  principal_id         = azurerm_kubernetes_cluster.this.identity[0].principal_id
+  principal_id         = var.cluster_identity_principal_id
+}
+
+# Private DNS zone rights are required for a custom private DNS zone (R1)
+resource "azurerm_role_assignment" "aks_private_dns" {
+  scope                = var.aks_private_dns_zone_id
+  role_definition_name = "Private DNS Zone Contributor"
+  principal_id         = var.cluster_identity_principal_id
 }
 
 # --- RBAC: Grant AKS kubelet managed identity Managed Identity Operator ---

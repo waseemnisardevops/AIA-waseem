@@ -28,7 +28,7 @@ The top five risks of this design and how to reduce them.
 
 **Mitigations:**
 - Never revoke old key versions immediately; Key Vault retains all versions and old versions remain usable until explicitly deleted.
-- The Disk Encryption Set uses `versionless_id` (always points to current version) so re-wrapping is handled by Azure automatically.
+- The AKS KMS plugin and Disk Encryption Set follow the versionless key ID. Old key versions are kept until Secrets are re-encrypted (see ADR-4).
 - Test key rotation in a dev environment before each production rotation.
 - Monitor Key Vault key expiry in Azure Monitor; alert at P-30 days (rotation trigger) and P-7 days (escalation).
 - Role assignment `Key Vault Crypto Service Encryption User` on the DES identity is permanent — it must not be removed.

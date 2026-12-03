@@ -99,7 +99,7 @@ flowchart TD
     end
 
     subgraph DES["Disk Encryption Set"]
-        DES1["ksl-des-aks-prod\n(wraps AKS node OS disks\n+ etcd data, R5)"]
+        DES1["ksl-des-aks-prod\n(AKS node disks)"]
     end
 
     subgraph ACR_ENC["ACR Encryption"]
@@ -117,8 +117,7 @@ flowchart TD
 
     CMK -->|"DEK wrapping"| DES1
     CMK -->|"DEK wrapping"| ACR1
-    CMK -.->|"envelope encryption"| S1
-    CMK -.->|"envelope encryption"| S2
+    CMK -->|"KMS plugin (R5)"| ETCD["Kubernetes Secrets\nin etcd"]
     CMK --> ROT
     ROT -->|"new version"| CMK
 ```

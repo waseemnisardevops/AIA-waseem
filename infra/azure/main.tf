@@ -113,11 +113,19 @@ module "keyvault" {
   depends_on = [module.network]
 }
 
-# Grant AKS cluster managed identity access to Key Vault (post-creation, breaks cycle)
+# AKS control-plane identity. Created before the cluster so it can be granted
+# Key Vault access up front (needed for KMS etcd encryption, R5).
+resource "azurerm_user_assigned_identity" "aks" {
+  name                = "${local.prefix}-mi-aks-${local.environment}"
+  location            = local.location
+  resource_group_name = azurerm_resource_group.platform.name
+  tags                = local.common_tags
+}
+
 resource "azurerm_role_assignment" "aks_kv_crypto_user" {
   scope                = module.keyvault.key_vault_id
   role_definition_name = "Key Vault Crypto User"
-  principal_id         = module.aks.cluster_identity_principal_id
+  principal_id         = azurerm_user_assigned_identity.aks.principal_id
 }
 
 # --- ACR User-Assigned Managed Identity (for CMK) ---
@@ -162,23 +170,26 @@ module "acr" {
 module "aks" {
   source = "./modules/aks"
 
-  prefix                     = local.prefix
-  environment                = local.environment
-  location                   = local.location
-  resource_group_name        = azurerm_resource_group.platform.name
-  resource_group_id          = azurerm_resource_group.platform.id
-  aks_system_subnet_id       = module.network.aks_system_subnet_id
-  aks_user_subnet_id         = module.network.aks_user_subnet_id
-  vnet_id                    = module.network.vnet_id
-  aks_private_dns_zone_id    = module.network.aks_private_dns_zone_id
-  key_vault_id               = module.keyvault.key_vault_id
-  cmk_key_id                 = module.keyvault.cmk_id
-  log_analytics_workspace_id = azurerm_log_analytics_workspace.platform.id
-  aks_admin_group_object_ids = var.aks_admin_group_object_ids
-  kubernetes_version         = var.kubernetes_version
-  tags                       = local.common_tags
+  prefix                        = local.prefix
+  environment                   = local.environment
+  location                      = local.location
+  resource_group_name           = azurerm_resource_group.platform.name
+  resource_group_id             = azurerm_resource_group.platform.id
+  aks_system_subnet_id          = module.network.aks_system_subnet_id
+  aks_user_subnet_id            = module.network.aks_user_subnet_id
+  vnet_id                       = module.network.vnet_id
+  aks_private_dns_zone_id       = module.network.aks_private_dns_zone_id
+  key_vault_id                  = module.keyvault.key_vault_id
+  cmk_key_id                    = module.keyvault.cmk_id
+  cmk_versionless_id            = module.keyvault.cmk_versionless_id
+  cluster_identity_id           = azurerm_user_assigned_identity.aks.id
+  cluster_identity_principal_id = azurerm_user_assigned_identity.aks.principal_id
+  log_analytics_workspace_id    = azurerm_log_analytics_workspace.platform.id
+  aks_admin_group_object_ids    = var.aks_admin_group_object_ids
+  kubernetes_version            = var.kubernetes_version
+  tags                          = local.common_tags
 
-  depends_on = [module.network, module.keyvault]
+  depends_on = [module.network, module.keyvault, azurerm_role_assignment.aks_kv_crypto_user]
 }
 
 # --- Workload Identity for policy-quote-api (R3: B5) ---

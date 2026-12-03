@@ -19,7 +19,7 @@ output "kubelet_identity_principal_id" {
 }
 
 output "cluster_identity_principal_id" {
-  value       = azurerm_kubernetes_cluster.this.identity[0].principal_id
+  value       = var.cluster_identity_principal_id
   description = "Cluster managed identity principal ID"
 }
 

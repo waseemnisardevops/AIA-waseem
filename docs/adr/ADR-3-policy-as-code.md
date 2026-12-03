@@ -59,6 +59,10 @@ Additional controls:
 
 ---
 
+## Implementation note
+
+Kyverno Helm chart is pinned to 3.2.7 in CI. Newer Kyverno releases (v1.20+) no longer accept `kyverno.io/v1 ClusterPolicy`. The policies need migrating to the CEL-based `policies.kyverno.io` types before the pin can be lifted. This is tracked as technical debt.
+
 ## Consequences
 
 - **Positive:** Defence in depth — a control missed at Layer 1 is caught at Layer 2 or 3; each layer is independently verifiable; Kyverno provides consistent enforcement across Azure and Alibaba ACK.

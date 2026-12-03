@@ -68,3 +68,9 @@ variable "tags" {
   description = "Tags to apply to all resources"
   default     = {}
 }
+
+variable "dr_location" {
+  type        = string
+  description = "DR region for registry geo-replication"
+  default     = "eastasia"
+}

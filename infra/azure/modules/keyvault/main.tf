@@ -39,7 +39,7 @@ resource "random_string" "suffix" {
 resource "azurerm_key_vault_key" "cmk" {
   name         = "${var.prefix}-cmk-${var.environment}"
   key_vault_id = azurerm_key_vault.this.id
-  key_type     = "RSA"
+  key_type     = "RSA-HSM" # HSM-backed (Premium vault)
   key_size     = 2048
 
   key_opts = [

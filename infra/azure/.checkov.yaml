@@ -1,0 +1,18 @@
+# Checkov configuration. Every skip below is a deliberate, reviewed exception.
+framework:
+  - terraform
+compact: true
+quiet: true
+skip-check:
+  # Registry content trust is the legacy Docker Content Trust (Notary v1) model.
+  # Image signing here uses Notation (Notary v2), verified at admission (ADR-3).
+  - CKV_AZURE_164
+  # Quarantine is a preview ACR feature; scanning is done in CI (Trivy) and by
+  # Defender for Containers, so it is not relied on.
+  - CKV_AZURE_166
+  # Ephemeral OS disks are not combined here with a CMK Disk Encryption Set on
+  # the node OS disk. Not verified against a live subscription; revisit in B7.
+  - CKV_AZURE_226
+  # The key's expiry comes from rotation_policy.expire_after (P180D). A static
+  # expiration_date would expire the key in place and defeat rotation (R4).
+  - CKV_AZURE_40
