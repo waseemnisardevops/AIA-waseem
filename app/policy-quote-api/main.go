@@ -21,10 +21,11 @@ import (
 	"time"
 )
 
-const (
-	secretPath = "/mnt/secrets/db-password"
-	port       = "8080"
-)
+const port = "8080"
+
+// secretPath is where the CSI driver mounts the secret. It is a variable so
+// tests can point it at a temporary file.
+var secretPath = "/mnt/secrets/db-password"
 
 func main() {
 	mux := http.NewServeMux()
