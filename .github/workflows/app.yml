@@ -223,9 +223,14 @@ jobs:
 
       - name: Apply Kyverno policies
         run: |
-          kubectl apply -f policy/kyverno/restrict-image-registry.yaml
-          kubectl apply -f policy/kyverno/require-labels.yaml
-          kubectl apply -f policy/kyverno/disallow-privileged.yaml
+          kubectl wait deployment --all --namespace kyverno --for=condition=Available --timeout=180s
+          # The webhook can lag behind pod readiness; retry the apply
+          for i in 1 2 3 4 5 6; do
+            kubectl apply -f policy/kyverno/ && break
+            echo "Kyverno webhook not ready (attempt $i), retrying in 10s..."
+            sleep 10
+            [ "$i" = 6 ] && exit 1
+          done
 
       - name: Wait for Kyverno policies to be ready
         # Give Kyverno webhook time to become fully active after policy application
