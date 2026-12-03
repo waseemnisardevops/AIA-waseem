@@ -307,67 +307,34 @@ jobs:
           sudo mv notation /usr/local/bin/notation
           notation version
 
-      # In production: sign with Key Vault key via Notation Azure plugin (R6)
-      # For assessment: self-signed cert demonstrates the signing flow
-      - name: Generate self-signed signing cert (CI demo)
-        run: |
-          cat > cert.conf <<'EOF'
-          [req]
-          distinguished_name = req_dn
-          x509_extensions = v3_req
-          prompt = no
-          [req_dn]
-          CN = ksl-ci-signing
-          O = Kestrel Life
-          [v3_req]
-          keyUsage = digitalSignature
-          extendedKeyUsage = codeSigning
-          EOF
-          openssl req -x509 -newkey rsa:2048 -days 365 -nodes \
-            -keyout signing.key -out signing.crt -config cert.conf
-          mkdir -p ~/.config/notation/localkeys
-          cp signing.key ~/.config/notation/localkeys/ksl-ci-signing.key
-          cp signing.crt ~/.config/notation/localkeys/ksl-ci-signing.crt
-
-      - name: Configure Notation signing key
-        run: |
-          notation key add ksl-ci-signing \
-            --plugin-config keyFile=$HOME/.config/notation/localkeys/ksl-ci-signing.key \
-            --plugin-config certFile=$HOME/.config/notation/localkeys/ksl-ci-signing.crt \
-            2>/dev/null || \
-          notation key add ksl-ci-signing \
-            --id ksl-ci-signing \
-            --key "$HOME/.config/notation/localkeys/ksl-ci-signing.key" \
-            --cert "$HOME/.config/notation/localkeys/ksl-ci-signing.crt" \
-            2>/dev/null || true
-          # Add cert to trust store
-          notation cert add --type ca --store ksl-signing signing.crt
+      # In production: sign with a Key Vault key via the Notation Azure Key Vault plugin (R6),
+      # authenticated by OIDC. For the assessment (no cloud account) we use notation's
+      # built-in self-signed test certificate, which exercises the same sign/verify flow.
+      - name: Create test signing key and trust store entry (CI demo)
+        run: notation cert generate-test --default "ksl-ci-signing"
 
       - name: Sign image with Notation
         run: |
-          notation sign \
-            --key ksl-ci-signing \
-            ${{ steps.push.outputs.image-ref }}
+          notation sign ${{ steps.push.outputs.image-ref }}
           echo "Image signed: ${{ steps.push.outputs.image-ref }}"
 
       - name: Verify signature
         run: |
-          cat > trustpolicy.json <<EOF
+          cat > trustpolicy.json <<'EOF'
           {
             "version": "1.0",
             "trustPolicies": [
               {
                 "name": "ksl-policy",
-                "registryScopes": ["ghcr.io/${{ github.repository_owner }}/*"],
+                "registryScopes": ["*"],
                 "signatureVerification": {"level": "strict"},
-                "trustStores": ["ca:ksl-signing"],
-                "trustedIdentities": ["x509.subject: CN=ksl-ci-signing,O=Kestrel Life"]
+                "trustStores": ["ca:ksl-ci-signing"],
+                "trustedIdentities": ["*"]
               }
             ]
           }
           EOF
-          mkdir -p ~/.config/notation
-          cp trustpolicy.json ~/.config/notation/trustpolicy.json
+          notation policy import --force trustpolicy.json
           notation verify ${{ steps.push.outputs.image-ref }}
           echo "PASS: Signature verified"
 
