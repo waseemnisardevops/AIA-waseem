@@ -118,6 +118,6 @@ Both pipelines are green on `main`.
 | Production approval gate | Defined via the `production` environment. Reviewers must be configured in repo settings |
 | Trivy | Reports findings but does not fail the build (`exit-code: 0`) |
 | Flux GitOps deploy (ADR-2) | Designed. The deploy job only prints the steps |
-| Secret rotation reaching the app (B5) | Designed (CSI driver, 2-minute poll). Not demonstrated |
+| Runtime secret and rotation (B5) | Runs in CI (kind): the real app manifests deploy under Kyverno, the app reads a mounted secret, the secret is rotated, and the same pod serves the new value with 0 restarts. Evidence: `deploy/overlays/kind/test-rotation.sh`. Limit: a Kubernetes Secret stands in for the Key Vault CSI leg (`deploy/secretprovider/`), which needs a real Azure subscription |
 | Azure Policy definitions (`policy/azure-policy`) | Written, not applied or tested |
 | Alibaba Cloud IaC | Skeleton, not validated |
