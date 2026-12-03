@@ -66,7 +66,7 @@ A BU release must not be blocked without a documented, time-limited exception pa
 
 ### Exception tracking
 
-Exceptions are tracked in `docs/exceptions/` (one file per active exception) and appear in the monthly compliance report to the audit team.
+Exceptions are tracked as GitHub Issues, with a `docs/exceptions/` file created per approved exception and appear in the monthly compliance report to the audit team.
 
 ---
 
