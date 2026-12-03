@@ -40,17 +40,32 @@ The same tension applies to ACR (private endpoint, not reachable publicly) and K
 - **Description:** Use a different CI system that natively supports private network access.
 - **Cons:** Violates R2 (GitHub.com with GitHub-hosted runners is the requirement). Dismissed.
 
+### Option F: GitHub-hosted runners injected into the group's VNet
+- **Description:** GitHub offers hosted runners that run inside a customer VNet (Azure private networking). GitHub still operates and patches them.
+- **Pros:** Direct private access to AKS, Key Vault and ACR, so it also solves registry push and Terraform apply. Does not mean running our own build servers.
+- **Cons:** A paid GitHub Enterprise feature; couples the design to that feature; it needs a commercial and contractual check on whether it counts as "GitHub-hosted" under R2. Not evaluated in this repository.
+
 ---
 
 ## Decision
 
-**Option C: GitOps with Flux CD for deployment, combined with ACR private endpoint bypass for image push.**
+**Deployment: Option C, GitOps with Flux CD (designed, not built here).** GitHub Actions builds, tests, scans and signs the image, then writes the new image tag to Git. Flux, running inside the cluster, pulls the change. The cluster makes only outbound connections. This needs a controlled egress path from the cluster to GitHub (firewall allow-list), which is not designed in this repository.
 
-**Deployment path:** GitHub Actions builds, tests, scans, and signs the image, then pushes the image tag update as a Git commit. Flux reconciles the change to the private AKS cluster from within the cluster. No runner-to-AKS network path needed.
+**Secrets at runtime:** Pods read Key Vault over the private endpoint with Workload Identity. No pipeline access to Key Vault is needed.
 
-**ACR push path:** GitHub Actions uses OIDC federation to authenticate to Azure AD and obtains a short-lived token for ACR. Azure ACR supports a `data endpoint` that can be reached via the public internet with token-based auth even when the management endpoint (private endpoint) is restricted. For the final architecture, ACR push goes through a dedicated GitHub Actions service tag allowlist on the ACR firewall — the management plane is private, the data plane accepts pushes from GitHub Actions IP ranges only.
+### Open problem: getting an image into a private registry
 
-**Key Vault (secrets at runtime):** Pods access Key Vault via the Secrets Store CSI driver over the private endpoint inside the VNet. No pipeline access to Key Vault is needed; secrets are never stored in the pipeline.
+The registry has public network access disabled (R1), so a GitHub-hosted runner cannot push to it directly. This repository does **not** solve that: CI pushes to GHCR as a stand-in for ACR. The candidates are:
+
+1. **Stage and import (preferred).** The runner builds and signs, pushes to a staging location (GHCR), then triggers `az acr import` through Azure Resource Manager using OIDC. Import runs inside Azure, so no runner-to-registry network path is needed. To verify: the registry must allow trusted Microsoft services, and signatures (OCI referrers) must be copied together with the image, which `az acr import` may not do and might need `oras copy`.
+2. **ACR Tasks.** The build runs inside Azure. Gives up GitHub-hosted builds for the image step.
+3. **Option F (VNet-injected hosted runners).** Simplest technically, subject to the R2 and licensing check above.
+
+Choice: start with 1 and validate it in a real subscription (deliverable B7). Fall back to 3 if signatures cannot be carried across.
+
+### Open problem: Terraform apply against private resources
+
+`terraform plan` can run on a hosted runner. `apply` cannot create keys in a Key Vault with public access disabled, or write to private state storage, because those are data-plane calls. Options: a short-lived, audited firewall exception during apply; running apply from a pipeline inside Azure; or Option F. This is the same R1 versus R2 trade-off as above and is not demonstrated here.
 
 ---
 
@@ -66,3 +81,4 @@ The same tension applies to ACR (private endpoint, not reachable publicly) and K
 
 - If Flux operational complexity becomes a burden for the 6-engineer team, `az aks command invoke` (Option B) is a simpler fallback for the deployment step.
 - If the group standardises on Azure DevOps, private build agents in the VNet would become viable (R2 is GitHub-specific in the current brief).
+- If GitHub VNet-injected runners are acceptable under R2, they would replace the stage-and-import workaround and the apply exception.
