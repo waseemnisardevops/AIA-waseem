@@ -27,3 +27,8 @@ output "policy_quote_api_client_id" {
   value       = azurerm_user_assigned_identity.policy_quote_api.client_id
   description = "Client ID for policy-quote-api workload identity"
 }
+
+output "nat_gateway_public_ip" {
+  value       = module.network.nat_gateway_public_ip
+  description = "Static outbound IP of the AKS NAT Gateway"
+}

@@ -59,7 +59,12 @@
             "data-class": "Internal",
             "cost-centre": "CC-PLATFORM-001",
             "owner": "platform-team@kestrellife.example"
-          }
+          },
+          "network_profile": [
+            {
+              "outbound_type": "userAssignedNATGateway"
+            }
+          ]
         }
       }
     },

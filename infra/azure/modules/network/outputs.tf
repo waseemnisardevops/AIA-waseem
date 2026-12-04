@@ -37,3 +37,8 @@ output "aks_private_dns_zone_id" {
   value       = azurerm_private_dns_zone.aks.id
   description = "AKS private DNS zone ID"
 }
+
+output "nat_gateway_public_ip" {
+  value       = azurerm_public_ip.nat.ip_address
+  description = "Static outbound IP of the AKS NAT Gateway (give this to any party that must allow-list the cluster)"
+}

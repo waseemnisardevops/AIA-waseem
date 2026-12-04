@@ -50,3 +50,19 @@ deny contains msg if {
     [resource.address]
   )
 }
+
+# AKS outbound traffic must use a controlled path (NAT Gateway or firewall routing),
+# not the default load-balancer outbound. See ADR-2.
+allowed_outbound_types := {"userAssignedNATGateway", "userDefinedRouting"}
+
+deny contains msg if {
+  resource := input.resource_changes[_]
+  resource.type == "azurerm_kubernetes_cluster"
+  profile := resource.change.after.network_profile[_]
+  outbound := object.get(profile, "outbound_type", "loadBalancer")
+  not allowed_outbound_types[outbound]
+  msg := sprintf(
+    "AKS cluster '%s' uses outbound_type '%s'. Must be one of userAssignedNATGateway or userDefinedRouting (ADR-2)",
+    [resource.address, outbound]
+  )
+}

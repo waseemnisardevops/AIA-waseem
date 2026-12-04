@@ -78,6 +78,46 @@ resource "azurerm_subnet_network_security_group_association" "private_endpoints"
   network_security_group_id = azurerm_network_security_group.aks_system.id
 }
 
+# --- NAT Gateway: controlled, fixed outbound path for AKS nodes ---
+# Replaces the default load-balancer outbound. Gives a dedicated static public IP and
+# much more SNAT capacity. It does NOT filter destinations; see ADR-2 for the
+# stronger Azure Firewall option.
+
+resource "azurerm_public_ip" "nat" {
+  name                = "${var.prefix}-pip-nat-${var.environment}"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  allocation_method   = "Static"
+  sku                 = "Standard"
+  tags                = var.tags
+}
+
+resource "azurerm_nat_gateway" "aks" {
+  name                    = "${var.prefix}-natgw-${var.environment}"
+  location                = var.location
+  resource_group_name     = var.resource_group_name
+  sku_name                = "Standard"
+  idle_timeout_in_minutes = 10
+  tags                    = var.tags
+}
+
+resource "azurerm_nat_gateway_public_ip_association" "aks" {
+  nat_gateway_id       = azurerm_nat_gateway.aks.id
+  public_ip_address_id = azurerm_public_ip.nat.id
+}
+
+# Both AKS subnets send outbound traffic through the NAT Gateway.
+# These associations must exist before the cluster is created.
+resource "azurerm_subnet_nat_gateway_association" "aks_system" {
+  subnet_id      = azurerm_subnet.aks_system.id
+  nat_gateway_id = azurerm_nat_gateway.aks.id
+}
+
+resource "azurerm_subnet_nat_gateway_association" "aks_user" {
+  subnet_id      = azurerm_subnet.aks_user.id
+  nat_gateway_id = azurerm_nat_gateway.aks.id
+}
+
 # --- Private DNS Zones ---
 # Required for private endpoints to resolve internal FQDNs
 

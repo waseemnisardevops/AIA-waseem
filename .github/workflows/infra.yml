@@ -138,6 +138,7 @@ jobs:
             policy/opa/tagging.rego \
             policy/opa/tagging_test.rego \
             policy/opa/network.rego \
+            policy/opa/network_test.rego \
             -v --format pretty
 
       - name: Run Conftest against compliant fixture (expect pass)

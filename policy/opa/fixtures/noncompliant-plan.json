@@ -4,7 +4,9 @@
       "address": "module.acr.azurerm_container_registry.this",
       "type": "azurerm_container_registry",
       "change": {
-        "actions": ["create"],
+        "actions": [
+          "create"
+        ],
         "after": {
           "login_server": "kslacrtestdev.azurecr.io",
           "public_network_access_enabled": true,
@@ -16,12 +18,17 @@
       "address": "module.keyvault.azurerm_key_vault.this",
       "type": "azurerm_key_vault",
       "change": {
-        "actions": ["create"],
+        "actions": [
+          "create"
+        ],
         "after": {
           "public_network_access_enabled": true,
           "purge_protection_enabled": false,
           "network_acls": [
-            { "default_action": "Allow", "bypass": "None" }
+            {
+              "default_action": "Allow",
+              "bypass": "None"
+            }
           ],
           "tags": {
             "bu-code": "platform"
@@ -33,10 +40,17 @@
       "address": "module.aks.azurerm_kubernetes_cluster.this",
       "type": "azurerm_kubernetes_cluster",
       "change": {
-        "actions": ["create"],
+        "actions": [
+          "create"
+        ],
         "after": {
           "private_cluster_enabled": false,
-          "tags": {}
+          "tags": {},
+          "network_profile": [
+            {
+              "outbound_type": "loadBalancer"
+            }
+          ]
         }
       }
     }

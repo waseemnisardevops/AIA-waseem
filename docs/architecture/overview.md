@@ -31,6 +31,7 @@ flowchart TB
                     Flux["Flux CD\n(pulls from Git)"]
                     Kyverno["Kyverno\n(admission policies)"]
                 end
+                NAT["NAT Gateway\nstatic outbound IP\n(no destination filtering)"]
                 subgraph PE_Subnet["Private endpoint subnet 10.42.32.0/24"]
                     KV_PE["Key Vault\nprivate endpoint"]
                     ACR_PE["ACR\nprivate endpoint"]
@@ -54,7 +55,8 @@ flowchart TB
     ARM -->|"3. triggers import"| ACR
     ACR -.->|"4. pulls image from staging\n(done inside Azure)"| Stage
     Runner -->|"5. write new image tag"| Git
-    Flux -->|"6. pulls (outbound only)"| Git
+    Flux -->|"6. pulls (outbound only)"| NAT
+    NAT -->|"fixed public IP"| Git
     Flux -->|"7. applies in-cluster"| AKS
     Kyverno -->|"checks every workload"| AKS
     AKS -->|"8. pulls image"| ACR_PE
@@ -71,7 +73,7 @@ flowchart TB
 
 **What is not shown or not solved:**
 - The registry has public access disabled, so the runner cannot push to it directly. Steps 1 to 4 (stage and import) are the preferred option in ADR-2 and have not been tested; whether signatures carry across the import is unverified.
-- Flux needs outbound access from the cluster to GitHub through a controlled egress path. That path is not designed here.
+- Outbound traffic leaves through a NAT Gateway (fixed IP, built in Terraform). It does not restrict destinations. Azure Firewall with domain rules is the stronger option and is not built (ADR-2).
 - The China BU is not in this diagram. It runs on Alibaba Cloud (Diagram 4).
 
 ---

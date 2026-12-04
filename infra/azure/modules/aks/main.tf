@@ -67,8 +67,11 @@ resource "azurerm_kubernetes_cluster" "this" {
     network_plugin    = "azure"
     network_policy    = "azure" # or "calico" — enables Kyverno NetworkPolicy enforcement
     load_balancer_sku = "standard"
-    service_cidr      = "10.100.0.0/16"
-    dns_service_ip    = "10.100.0.10"
+    # Outbound traffic leaves through the NAT Gateway on the AKS subnets, not the
+    # cluster load balancer. The subnet associations are created in modules/network.
+    outbound_type  = "userAssignedNATGateway"
+    service_cidr   = "10.100.0.0/16"
+    dns_service_ip = "10.100.0.10"
   }
 
   # --- Azure AD Integration ---

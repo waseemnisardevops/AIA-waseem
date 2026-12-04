@@ -69,6 +69,28 @@ Choice: start with 1 and validate it in a real subscription (deliverable B7). Fa
 
 ---
 
+## Outbound traffic from the cluster
+
+A private API server controls inbound access only. Flux and the nodes still make outbound connections (Git, image pulls, Azure services), so the outbound path is a separate decision.
+
+| Option | Fixed IP | Restricts destinations | Cost and effort |
+|--------|----------|------------------------|-----------------|
+| Default load-balancer outbound | Shared with the cluster load balancer | No | Lowest. Limited SNAT capacity |
+| **NAT Gateway (chosen)** | Yes, dedicated | **No** | Low |
+| Azure Firewall with FQDN rules | Yes | **Yes, by domain name** | Highest. Needs route table and rules |
+
+**Decision:** AKS uses `outbound_type = "userAssignedNATGateway"`. A NAT Gateway with one static public IP is attached to both AKS subnets (`infra/azure/modules/network`). A policy rule (`policy/opa/network.rego`) fails the pull request if a cluster goes back to load-balancer outbound.
+
+**Why:** a dedicated, known outbound IP; far more SNAT capacity than the default load balancer; and simple enough for six engineers to run.
+
+**Trade-off (be explicit about it):** a NAT Gateway does not filter destinations. A compromised pod can still call any internet address. This design accepts that for now and relies on in-cluster controls (Kyverno, network policies, Defender for Containers) to limit the risk. It is weaker than a firewall for a regulated insurer.
+
+**What would change this decision:** an audit finding or regulator requirement for destination allow-listing, or an exfiltration risk assessment. Then move to Azure Firewall with FQDN rules (allow `github.com` for Flux plus the endpoints AKS requires) and `outbound_type = "userDefinedRouting"`. Check Azure documentation for how to migrate an existing cluster.
+
+**Not built:** the firewall option, per-namespace egress network policies, and the credential Flux uses to read a private repository (prefer a short-lived GitHub App token; otherwise a read-only deploy key held in Key Vault).
+
+---
+
 ## Consequences
 
 - **Positive:** Satisfies R1 and R2 simultaneously; pull-based deployment is more secure (cluster pulls, not pushed to); Git history provides a full audit trail.
