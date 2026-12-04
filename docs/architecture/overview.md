@@ -6,8 +6,6 @@ Kestrel Life's shared platform provides a standard, secure path to production fo
 
 ---
 
-See also: [how people and pipelines reach the private cluster](private-cluster-access.md).
-
 ## How to read these diagrams
 
 Solid boxes are implemented in this repository (Terraform written, validated and scanned; not deployed to a real subscription). **Dashed amber boxes are designed only** and not built here. Names use the `ksl` prefix and `prod` as an example environment.
