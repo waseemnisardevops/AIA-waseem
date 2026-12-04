@@ -6,57 +6,73 @@ Kestrel Life's shared platform provides a standard, secure path to production fo
 
 ---
 
+## How to read these diagrams
+
+Solid boxes are implemented in this repository (Terraform written, validated and scanned; not deployed to a real subscription). **Dashed amber boxes are designed only** and not built here. Names use the `ksl` prefix and `prod` as an example environment.
+
 ## Diagram 1: Azure Platform Topology
 
 ```mermaid
 flowchart TB
     subgraph Internet["Public Internet"]
-        GHCR["GitHub Actions\nRunners"]
-        Dev["Developer\nWorkstation"]
+        Dev["Developer"]
+        Runner["GitHub-hosted runner\n(build, scan, sign)"]
+        Stage["Staging registry (GHCR)\nstand-in in this repo"]
+        Git["GitOps Git repo\n(image tag)"]
     end
 
-    subgraph Azure_SEA["Azure — Southeast Asia (Primary)"]
-        subgraph RG["Resource Group: ksl-rg-platform-prod"]
-            subgraph VNet["VNet: 10.42.0.0/16"]
-                subgraph AKS_Subnet["AKS Subnet 10.42.0.0/20"]
-                    AKS["AKS Cluster\nksl-aks-prod\n(Private API Server)"]
-                    NS_A["Namespace: bu-alpha"]
-                    NS_B["Namespace: bu-beta"]
-                    NS_C["Namespace: bu-china (mirror)"]
-                    Flux["Flux CD\n(GitOps controller)"]
-                    Kyverno["Kyverno\n(Admission)"]
+    subgraph Azure_SEA["Azure: Southeast Asia (primary)"]
+        ARM["Azure Resource Manager\n(control plane)"]
+        subgraph RG["Resource group: ksl-rg-platform-prod"]
+            subgraph VNet["VNet 10.42.0.0/16 (NSG on every subnet)"]
+                subgraph AKS_Subnet["AKS subnets 10.42.0.0/20 + 10.42.16.0/20"]
+                    AKS["AKS cluster ksl-aks-prod\nprivate API server\nKMS etcd encryption"]
+                    NS["One namespace per Azure BU\n(RBAC, quota, network policy)"]
+                    Flux["Flux CD\n(pulls from Git)"]
+                    Kyverno["Kyverno\n(admission policies)"]
                 end
-                subgraph PE_Subnet["Private Endpoint Subnet 10.42.32.0/24"]
-                    KV_PE["Key Vault\nPrivate Endpoint"]
-                    ACR_PE["ACR\nPrivate Endpoint"]
+                subgraph PE_Subnet["Private endpoint subnet 10.42.32.0/24"]
+                    KV_PE["Key Vault\nprivate endpoint"]
+                    ACR_PE["ACR\nprivate endpoint"]
                 end
             end
-            KV["Azure Key Vault\nksl-kv-prod\n(Premium HSM)"]
-            ACR["Azure Container Registry\nkslacrtestprod\n(Premium)"]
-            LAW["Log Analytics\nWorkspace"]
+            KV["Key Vault (Premium)\nHSM-backed key, 180-day rotation\npublic access off"]
+            ACR["Container Registry (Premium)\npublic access off, zone redundant"]
+            LAW["Log Analytics workspace"]
         end
-        DNS["Private DNS Zones\nprivatelink.vaultcore.azure.net\nprivatelink.azurecr.io\nprivatelink.*.azmk8s.io"]
+        DNS["Private DNS zones\nvaultcore, azurecr, azmk8s"]
     end
 
-    subgraph Azure_EA["Azure — East Asia (DR)"]
-        AKS_DR["AKS Cluster DR\n(same topology)"]
-        KV_DR["Key Vault DR"]
-        ACR_DR["ACR DR"]
+    subgraph Azure_EA["Azure: East Asia (DR)"]
+        ACR_DR["ACR replica\n(geo-replication, built)"]
+        AKS_DR["AKS, Key Vault\n(same pattern, designed only)"]
     end
 
-    Dev -->|"az login (OIDC)"| Azure_SEA
-    GHCR -->|"OIDC federation\n(no client secret)"| ACR
-    GHCR -->|"Flux image update\n(Git push)"| Flux
-    Flux -->|"kubectl apply\n(in-cluster)"| AKS
-    AKS -->|"Private endpoint"| KV_PE
-    AKS -->|"Private endpoint"| ACR_PE
+    Dev -->|"git push"| Git
+    Runner -->|"1. push signed image"| Stage
+    Runner -->|"2. OIDC login, az acr import"| ARM
+    ARM -->|"3. triggers import"| ACR
+    ACR -.->|"4. pulls image from staging\n(done inside Azure)"| Stage
+    Runner -->|"5. write new image tag"| Git
+    Flux -->|"6. pulls (outbound only)"| Git
+    Flux -->|"7. applies in-cluster"| AKS
+    Kyverno -->|"checks every workload"| AKS
+    AKS -->|"8. pulls image"| ACR_PE
+    AKS -->|"9. reads secrets\n(Workload Identity)"| KV_PE
     KV_PE --- KV
     ACR_PE --- ACR
-    KV -.-|"CMK rotation\n180 days"| AKS
-    AKS -.-|"Logs"| LAW
-    KV -.-|"Audit logs"| LAW
-    Azure_SEA -.->|"Geo-replication"| Azure_EA
+    AKS -.->|"logs"| LAW
+    KV -.->|"audit logs"| LAW
+    ACR -.->|"geo-replication"| ACR_DR
+
+    classDef designed fill:#fff3cd,stroke:#b8860b,stroke-dasharray: 5 5
+    class Flux,AKS_DR,Stage,NS designed
 ```
+
+**What is not shown or not solved:**
+- The registry has public access disabled, so the runner cannot push to it directly. Steps 1 to 4 (stage and import) are the preferred option in ADR-2 and have not been tested; whether signatures carry across the import is unverified.
+- Flux needs outbound access from the cluster to GitHub through a controlled egress path. That path is not designed here.
+- The China BU is not in this diagram. It runs on Alibaba Cloud (Diagram 4).
 
 ---
 
@@ -66,27 +82,35 @@ flowchart TB
 sequenceDiagram
     participant Dev as Developer
     participant GH as GitHub.com
-    participant Runner as GitHub-hosted Runner
-    participant ACR as Azure ACR
-    participant KV as Azure Key Vault
-    participant Flux as Flux CD (in-cluster)
+    participant Runner as GitHub-hosted runner
+    participant Stage as Staging registry (GHCR)
+    participant ARM as Azure Resource Manager
+    participant ACR as Azure ACR (private)
+    participant Flux as Flux CD (in-cluster, designed)
     participant AKS as AKS (private)
+    participant KV as Azure Key Vault
 
-    Dev->>GH: git push (PR)
-    GH->>Runner: Trigger workflow
-    Runner->>Runner: build / test / scan / sbom
-    Runner->>GH: OIDC token request
-    GH-->>Runner: JWT (id_token)
-    Runner->>ACR: Exchange JWT for ACR token (no stored secret, R3)
-    ACR-->>Runner: Short-lived registry token
-    Runner->>ACR: docker push + notation sign (R6)
-    Runner->>GH: Update image tag in GitOps repo (Flux source)
-    Flux->>GH: Poll for changes (every 1m)
-    GH-->>Flux: New image tag detected
-    Flux->>AKS: Apply manifests (in-cluster, no inbound access needed)
-    AKS->>KV: Fetch secret via CSI driver (Workload Identity, R3/R5)
-    KV-->>AKS: Short-lived secret value
+    Dev->>GH: git push (pull request)
+    GH->>Runner: trigger workflow
+    Runner->>Runner: build, test, Trivy scan, SBOM, Notation sign
+    Runner->>Stage: push signed image (no Azure network path needed)
+    Runner->>GH: request OIDC token
+    GH-->>Runner: short-lived JWT (no stored secret, R3)
+    Runner->>ARM: sign in with JWT, run az acr import
+    ARM->>ACR: import image
+    ACR->>Stage: pull image (inside Azure)
+    Note over Runner,ACR: Open item: confirm the signature is carried across the import
+    Runner->>GH: commit new image tag to GitOps repo
+    Note over Runner,GH: Production job waits for approval (environment reviewers)
+    Flux->>GH: poll for changes (outbound only)
+    GH-->>Flux: new image tag
+    Flux->>AKS: apply manifests (inside the cluster)
+    AKS->>ACR: pull image over private endpoint
+    AKS->>KV: read secret via CSI driver and Workload Identity (R3)
+    KV-->>AKS: secret value
 ```
+
+**Status:** in this repository the pipeline builds, scans, signs and verifies in CI, and pushes to GHCR. The Azure sign-in, import, Flux and Key Vault steps are designed and not run.
 
 ---
 
@@ -103,7 +127,7 @@ flowchart TD
     end
 
     subgraph ACR_ENC["ACR Encryption"]
-        ACR1["kslacrtestprod\n(registry storage encrypted\nwith CMK, R4)"]
+        ACR1["kslacrprod\n(registry storage encrypted\nwith CMK, R4)"]
     end
 
     subgraph Secrets["Key Vault Secrets"]
