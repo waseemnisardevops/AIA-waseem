@@ -41,7 +41,7 @@ Two AKS clusters on Azure (Southeast Asia primary, East Asia DR) plus one ACK cl
 
 Isolation is enforced at the namespace level through:
 - **Kubernetes RBAC:** BU teams hold `admin` on their namespace; they cannot read secrets, pods, or resources in other namespaces.
-- **Kyverno NetworkPolicy:** pods in `namespace-X` cannot initiate connections to pods in `namespace-Y`. Platform services (Flux, Kyverno, monitoring) are in dedicated system namespaces.
+- **Kyverno NetworkPolicy:** pods in `namespace-X` cannot initiate connections to pods in `namespace-Y`. Platform services (Argo CD, Kyverno, monitoring) are in dedicated system namespaces.
 - **ResourceQuota + LimitRange:** per namespace, preventing CPU/memory starvation.
 - **Dedicated node pools (optional):** any BU with a regulatory or performance requirement that justifies it may request a dedicated node pool via the exception process (R8). The China BU already has its own cluster by necessity.
 

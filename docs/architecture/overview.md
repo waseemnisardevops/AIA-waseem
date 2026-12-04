@@ -8,7 +8,7 @@ Kestrel Life's shared platform provides a standard, secure path to production fo
 
 ## How to read these diagrams
 
-Solid boxes are implemented in this repository (Terraform written, validated and scanned; not deployed to a real subscription). **Dashed amber boxes are designed only** and not built here. Names use the `ksl` prefix and `prod` as an example environment.
+Solid boxes are implemented in this repository (Terraform written, validated and scanned; not deployed to a real subscription). **Dashed amber boxes are designed only or only partly demonstrated** (Argo CD's sync is demonstrated in the kind CI job, but it is not installed on AKS by Terraform) and not built here. Names use the `ksl` prefix and `prod` as an example environment.
 
 ## Diagram 1: Azure Platform Topology
 
@@ -28,7 +28,7 @@ flowchart TB
                 subgraph AKS_Subnet["AKS subnets 10.42.0.0/20 + 10.42.16.0/20"]
                     AKS["AKS cluster ksl-aks-prod\nprivate API server\nKMS etcd encryption"]
                     NS["One namespace per Azure BU\n(RBAC, quota, network policy)"]
-                    Flux["Flux CD\n(pulls from Git)"]
+                    Argo["Argo CD\n(pulls from Git)"]
                     Kyverno["Kyverno\n(admission policies)"]
                 end
                 NAT["NAT Gateway\nstatic outbound IP\n(no destination filtering)"]
@@ -55,9 +55,9 @@ flowchart TB
     ARM -->|"3. triggers import"| ACR
     ACR -.->|"4. pulls image from staging\n(done inside Azure)"| Stage
     Runner -->|"5. write new image tag"| Git
-    Flux -->|"6. pulls (outbound only)"| NAT
+    Argo -->|"6. pulls (outbound only)"| NAT
     NAT -->|"fixed public IP"| Git
-    Flux -->|"7. applies in-cluster"| AKS
+    Argo -->|"7. applies in-cluster"| AKS
     Kyverno -->|"checks every workload"| AKS
     AKS -->|"8. pulls image"| ACR_PE
     AKS -->|"9. reads secrets\n(Workload Identity)"| KV_PE
@@ -68,7 +68,7 @@ flowchart TB
     ACR -.->|"geo-replication"| ACR_DR
 
     classDef designed fill:#fff3cd,stroke:#b8860b,stroke-dasharray: 5 5
-    class Flux,AKS_DR,Stage,NS designed
+    class Argo,AKS_DR,Stage,NS designed
 ```
 
 **What is not shown or not solved:**
@@ -88,7 +88,7 @@ sequenceDiagram
     participant Stage as Staging registry (GHCR)
     participant ARM as Azure Resource Manager
     participant ACR as Azure ACR (private)
-    participant Flux as Flux CD (in-cluster, designed)
+    participant Argo as Argo CD (in-cluster)
     participant AKS as AKS (private)
     participant KV as Azure Key Vault
 
@@ -104,15 +104,15 @@ sequenceDiagram
     Note over Runner,ACR: Open item: confirm the signature is carried across the import
     Runner->>GH: commit new image tag to GitOps repo
     Note over Runner,GH: Production job waits for approval (environment reviewers)
-    Flux->>GH: poll for changes (outbound only)
-    GH-->>Flux: new image tag
-    Flux->>AKS: apply manifests (inside the cluster)
+    Argo->>GH: poll for changes (outbound only)
+    GH-->>Argo: new image tag
+    Argo->>AKS: sync manifests (inside the cluster)
     AKS->>ACR: pull image over private endpoint
     AKS->>KV: read secret via CSI driver and Workload Identity (R3)
     KV-->>AKS: secret value
 ```
 
-**Status:** in this repository the pipeline builds, scans, signs and verifies in CI, and pushes to GHCR. The Azure sign-in, import, Flux and Key Vault steps are designed and not run.
+**Status:** in this repository the pipeline builds, scans, signs and verifies in CI, and pushes to GHCR. The Argo CD sync step is demonstrated in the kind job (`deploy/gitops/`). The Azure sign-in, import, Argo CD on AKS and Key Vault steps are designed and not run.
 
 ---
 

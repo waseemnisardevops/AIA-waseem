@@ -26,10 +26,24 @@ The same tension applies to ACR (private endpoint, not reachable publicly) and K
 - **Pros:** Satisfies R2 (hosted runners); works with private clusters; no VPN required.
 - **Cons:** Rate-limited; slow for large manifest sets; does not solve ACR push (still needs network path to ACR); not suitable as the primary deployment mechanism for 300 services.
 
-### Option C: GitOps with Flux CD (pull-based)
-- **Description:** GitHub Actions pushes a code change (updated image tag in a Git repository). Flux CD, running inside the AKS cluster, polls the Git repository and applies changes. The cluster initiates all outbound connections — the runner never needs to reach the AKS API server or ACR.
-- **Pros:** Satisfies both R1 and R2; cluster drives reconciliation from inside the VNet; Git is the single source of truth; Flux can verify image signatures before applying (R6); works naturally with approval gates (merge to main = approval).
-- **Cons:** Eventual consistency (not synchronous deploy); harder to get real-time deploy status in the pipeline; debugging requires access to the cluster.
+### Option C: GitOps, pull-based (Argo CD or Flux)
+- **Description:** GitHub Actions pushes a code change (updated image tag in a Git repository). A GitOps controller running inside the AKS cluster polls the Git repository and applies changes. The cluster initiates all outbound connections, so the runner never needs to reach the AKS API server.
+- **Pros:** Satisfies both R1 and R2; the cluster drives reconciliation from inside the VNet; Git is the single source of truth; automated self-heal reverts manual drift; works naturally with approval gates (merge to main is the approval).
+- **Cons:** Eventual consistency (not synchronous deploy); a controller to operate; neither Argo CD nor Flux verifies image signatures by itself, so signature checks still need Kyverno or Ratify at admission (R6, not built).
+
+#### Choosing the GitOps tool: Argo CD (chosen) or Flux
+
+| | Argo CD (chosen) | Flux |
+|--|------------------|------|
+| Deploy status visible to BU teams and audit | Yes (UI and Application status). The UI is private, so users still need a network path to it | No UI. Status needs cluster access |
+| BU isolation on a shared cluster | `AppProject` per BU limits repos, namespaces and cluster-scoped kinds | Kustomizations with service-account impersonation |
+| Footprint | Heavier (API server, repo server, controller, Redis, optional Dex) | Lighter |
+| Azure support | Self-managed. I could not confirm a Microsoft-managed Argo CD extension for AKS | Microsoft-managed GitOps extension for AKS |
+| Same tool on the China BU | I believe Alibaba's ACK One GitOps is based on Argo CD (to verify) | Self-managed |
+
+**Why Argo CD:** eight BUs and an audit team need to see what is deployed where without cluster access, and `AppProject` gives a clean per-BU boundary that fits ADR-1. **Cost:** more components for six engineers to run, and no Microsoft-managed install.
+
+**Layout:** one Argo CD per cluster (Southeast Asia, East Asia, Alibaba), each pulling from Git. A central Argo CD managing remote clusters would need network access to every private API server, which this design avoids. The price is no single pane across clusters.
 
 ### Option D: VPN / ExpressRoute from GitHub to VNet
 - **Description:** Establish network connectivity between GitHub-hosted runner networks and the Azure VNet.
@@ -49,7 +63,9 @@ The same tension applies to ACR (private endpoint, not reachable publicly) and K
 
 ## Decision
 
-**Deployment: Option C, GitOps with Flux CD (designed, not built here).** GitHub Actions builds, tests, scans and signs the image, then writes the new image tag to Git. Flux, running inside the cluster, pulls the change. The cluster makes only outbound connections. This needs a controlled egress path from the cluster to GitHub (firewall allow-list), which is not designed in this repository.
+**Deployment: Option C with Argo CD.** GitHub Actions builds, tests, scans and signs the image, then writes the new image tag to Git. Argo CD, running inside the cluster, pulls the change and applies it. The cluster makes only outbound connections (through the NAT Gateway, see below).
+
+**What is demonstrated:** in the kind job, Argo CD (core install) is installed after the Kyverno policies, syncs `policy-quote-api` from Git (`deploy/gitops/`), reverts a manual `replicas` change, and leaves a rotated secret alone. **What is not built:** Argo CD on AKS via Terraform, the full install with Entra ID sign-in and a private ingress (admin account disabled), a per-environment overlay whose image tag the pipeline updates, and the Git credential for a private repository.
 
 **Secrets at runtime:** Pods read Key Vault over the private endpoint with Workload Identity. No pipeline access to Key Vault is needed.
 
@@ -71,7 +87,7 @@ Choice: start with 1 and validate it in a real subscription (deliverable B7). Fa
 
 ## Outbound traffic from the cluster
 
-A private API server controls inbound access only. Flux and the nodes still make outbound connections (Git, image pulls, Azure services), so the outbound path is a separate decision.
+A private API server controls inbound access only. Argo CD and the nodes still make outbound connections (Git, image pulls, Azure services), so the outbound path is a separate decision.
 
 | Option | Fixed IP | Restricts destinations | Cost and effort |
 |--------|----------|------------------------|-----------------|
@@ -85,22 +101,23 @@ A private API server controls inbound access only. Flux and the nodes still make
 
 **Trade-off (be explicit about it):** a NAT Gateway does not filter destinations. A compromised pod can still call any internet address. This design accepts that for now and relies on in-cluster controls (Kyverno, network policies, Defender for Containers) to limit the risk. It is weaker than a firewall for a regulated insurer.
 
-**What would change this decision:** an audit finding or regulator requirement for destination allow-listing, or an exfiltration risk assessment. Then move to Azure Firewall with FQDN rules (allow `github.com` for Flux plus the endpoints AKS requires) and `outbound_type = "userDefinedRouting"`. Check Azure documentation for how to migrate an existing cluster.
+**What would change this decision:** an audit finding or regulator requirement for destination allow-listing, or an exfiltration risk assessment. Then move to Azure Firewall with FQDN rules (allow `github.com` for Argo CD plus the endpoints AKS requires) and `outbound_type = "userDefinedRouting"`. Check Azure documentation for how to migrate an existing cluster.
 
-**Not built:** the firewall option, per-namespace egress network policies, and the credential Flux uses to read a private repository (prefer a short-lived GitHub App token; otherwise a read-only deploy key held in Key Vault).
+**Not built:** the firewall option, per-namespace egress network policies, and the credential Argo CD uses to read a private repository (prefer a GitHub App, which Argo CD supports for repository access; otherwise a read-only deploy key held in Key Vault).
 
 ---
 
 ## Consequences
 
 - **Positive:** Satisfies R1 and R2 simultaneously; pull-based deployment is more secure (cluster pulls, not pushed to); Git history provides a full audit trail.
-- **Negative:** Eventual consistency in deploy; requires Flux to be bootstrapped and healthy; debugging a failed deployment requires cluster access (via `az aks command invoke` or a bastion host).
-- **Risk:** If Flux is unhealthy, deployments silently stop. Mitigated by Flux health alerts in Azure Monitor and a Kyverno policy that alerts if pod images fall behind the signed digest.
+- **Negative:** Eventual consistency in deploy; requires Argo CD to be installed and healthy on every cluster; debugging a failed deployment requires cluster access (via `az aks command invoke` or a bastion host).
+- **Risk:** If Argo CD is unhealthy, deployments silently stop. Mitigated by alerts on Application sync and health status (Argo CD metrics into Azure Monitor) and a Kyverno policy that alerts if pod images fall behind the signed digest.
 
 ---
 
 ## What Would Change This Decision
 
-- If Flux operational complexity becomes a burden for the 6-engineer team, `az aks command invoke` (Option B) is a simpler fallback for the deployment step.
+- If running Argo CD on every cluster becomes a burden for the 6-engineer team, Flux through Microsoft's managed AKS extension is the lighter alternative, and `az aks command invoke` (Option B) is a fallback for the deployment step.
+- If BUs do not need to see deploy status without cluster access, Flux's smaller footprint wins.
 - If the group standardises on Azure DevOps, private build agents in the VNet would become viable (R2 is GitHub-specific in the current brief).
 - If GitHub VNet-injected runners are acceptable under R2, they would replace the stage-and-import workaround and the apply exception.

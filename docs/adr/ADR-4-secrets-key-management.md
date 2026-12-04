@@ -80,7 +80,7 @@ The sample application (`policy-quote-api`) reads the secret from `/mnt/secrets/
 
 - **Positive:** R3, R4, R5 satisfied; no stored credentials; rotation without outage; audit trail in Azure Monitor; data residency guaranteed for China BU.
 - **Negative:** CSI driver must be healthy on every cluster; if Key Vault is unreachable from the VNet (private endpoint issue), applications cannot read secrets. Mitigated by mounting secrets with `objectVersion: ""` (always latest) so that cached versions are served if Key Vault is briefly unavailable.
-- **Risk:** CSI driver version drift between clusters. Mitigated by managing driver version via Flux as part of the platform bootstrap.
+- **Risk:** CSI driver version drift between clusters. Mitigated by managing driver version via Argo CD as part of the platform bootstrap.
 
 ---
 

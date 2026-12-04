@@ -404,12 +404,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Deploy via GitOps (Flux)
+      - name: Deploy via GitOps (Argo CD)
         run: |
           echo "In production this step commits the new image tag to the GitOps repo."
-          echo "Flux CD detects the change and reconciles to the private AKS cluster."
+          echo "Argo CD (inside the cluster) detects the change and syncs it to the private AKS cluster."
           echo ""
           echo "Resolution of R1 vs R2 tension (ADR-2):"
           echo "  - GitHub-hosted runner NEVER connects to private AKS API server"
           echo "  - Cluster pulls manifests from Git (pull-based GitOps)"
-          echo "  - Runner only writes to Git; Flux does the apply from inside the VNet"
+          echo "  - Runner only writes to Git; Argo CD does the apply from inside the VNet"

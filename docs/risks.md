@@ -8,15 +8,15 @@ The top five risks of this design and how to reduce them.
 
 **Likelihood:** Medium | **Impact:** High
 
-**Description:** Flux CD polls the GitOps repository every 60 seconds and applies changes asynchronously. If Flux is unhealthy (crash, misconfiguration, network issue), new deployments silently stop reconciling. A BU team could believe their change is deployed when it has not been applied. If a security patch is included in the deployment, the gap between push and apply creates a window of exposure.
+**Description:** Argo CD polls the GitOps repository (every 3 minutes by default, configurable) and applies changes asynchronously. If Argo CD is unhealthy (crash, misconfiguration, network issue), new deployments silently stop reconciling. A BU team could believe their change is deployed when it has not been applied. If a security patch is included in the deployment, the gap between push and apply creates a window of exposure.
 
 **Mitigations:**
-- Alert in Azure Monitor on Flux reconciliation age > 10 minutes.
+- Alert on Applications that are OutOfSync or not Healthy for more than 10 minutes (Argo CD metrics into Azure Monitor).
 - Kyverno policy that alerts (not blocks) if a pod's image digest does not match the latest signed image in ACR.
-- Flux health dashboard visible to the platform team (Grafana or Azure Managed Grafana).
-- BU teams can verify deploy status via `flux get kustomizations` (requires cluster access through `az aks command invoke`).
+- Argo CD dashboard and Application status visible to the platform team and, read-only, to each BU for its own project.
+- BU teams check deploy status in Argo CD (private UI, so they need a network path) or with `kubectl get applications -n argocd`.
 
-**Residual risk:** Acceptable — Flux is used in production at large scale; the monitoring coverage reduces the window significantly.
+**Residual risk:** Acceptable — Argo CD is widely used in production; the monitoring coverage reduces the window significantly.
 
 ---
 
@@ -74,13 +74,13 @@ The top five risks of this design and how to reduce them.
 
 **Likelihood:** Medium | **Impact:** High
 
-**Description:** The platform team has six engineers. If two or three leave simultaneously (attrition is common in platform engineering), the remaining team may be unable to operate 3 clusters, the policy estate, Flux, and Kyverno simultaneously. A major incident (cluster failure + CMK issue) during low staffing could cause extended outage.
+**Description:** The platform team has six engineers. If two or three leave simultaneously (attrition is common in platform engineering), the remaining team may be unable to operate 3 clusters, the policy estate, Argo CD, and Kyverno simultaneously. A major incident (cluster failure + CMK issue) during low staffing could cause extended outage.
 
 **Mitigations:**
 - All infrastructure is Terraform/GitOps — no tribal knowledge required to understand the system state.
 - Runbooks for common operations (AKS upgrade, CMK rotation, exception handling) stored in the repository under `docs/runbooks/` (to be created as part of platform hardening).
 - On-call rotation covers platform incidents; escalation path documented.
-- Cross-train BU senior engineers as platform champions who can assist with Flux and Kyverno issues.
+- Cross-train BU senior engineers as platform champions who can assist with Argo CD and Kyverno issues.
 - Hiring contingency: two engineers leaving triggers an urgent hire.
 
 **Residual risk:** Medium. This is an organisational risk, not a technical one. The technical design minimises toil (managed services, GitOps), but human capacity remains a constraint.

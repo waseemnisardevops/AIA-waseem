@@ -11,7 +11,7 @@ This document covers how BUs move from audit to enforcement mode, how the except
 | Week | Activity | Owner |
 |------|----------|-------|
 | 1 | Deploy Azure platform (AKS, Key Vault, ACR, network) via Terraform | Platform team |
-| 1 | Deploy Flux CD to AKS clusters; bootstrap GitOps | Platform team |
+| 1 | Deploy Argo CD to each cluster; create one `AppProject` per BU; bootstrap GitOps | Platform team |
 | 1 | Deploy Kyverno to AKS clusters in `Audit` mode | Platform team |
 | 2 | Assign Azure Policy initiative at Management Group in `Audit` mode | Platform team |
 | 2 | Configure per-BU compliance dashboards in Defender for Cloud | Platform team + Audit team |
@@ -62,7 +62,7 @@ A BU release must not be blocked without a documented, time-limited exception pa
    - The compensating control in place during the exception period
 3. The Security Lead and Platform Architect review within **2 business days**.
 4. If approved, the platform team adds the resource/namespace to the policy exclusion list (Kyverno `exclude` block or Azure Policy exclusion scope) and sets a calendar reminder for the exception end date.
-5. If the exception is not renewed before the end date, the exclusion is removed automatically by a Flux-managed policy that re-applies the full enforcement configuration.
+5. If the exception is not renewed before the end date, the exclusion is removed automatically by a GitOps-managed policy that re-applies the full enforcement configuration.
 
 ### Exception tracking
 
@@ -111,7 +111,7 @@ After Month 3, the China BU's pipeline meets R3, R4, R5, R6, R7, R9, R12. The tr
 
 | Cadence | Activity |
 |---------|----------|
-| Daily | Flux reconciliation monitor (alert if Flux is not reconciling) |
+| Daily | Argo CD sync monitor (alert if Applications are OutOfSync or unhealthy) |
 | Weekly | Review Kyverno policy reports across all clusters |
 | Monthly | Compliance report to audit team (Defender for Cloud per BU + Alibaba Security Center) |
 | Quarterly | AKS cluster upgrade (rolling, one cluster at a time) |

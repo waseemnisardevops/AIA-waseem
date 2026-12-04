@@ -27,7 +27,7 @@ This repository contains the design and implementation of a shared, secure path 
 | Kubernetes | AKS (shared cluster, namespace-per-BU) + ACK (China BU) |
 | CI/CD (Azure BUs) | GitHub Actions with OIDC federation (R2, R3) |
 | CI/CD (China BU) | Self-managed GitLab with RRSA federation (R9, R10) |
-| Deployment | Flux CD (GitOps, pull-based — resolves R1 vs R2 tension) |
+| Deployment | Argo CD (GitOps, pull-based — resolves R1 vs R2 tension) |
 | Secret management | Azure Key Vault + Secrets Store CSI driver (R3, R4, R5) |
 | Image signing | Notation (Notary v2). CI uses a self-signed test cert; production would use a Key Vault key via the Notation plugin (not implemented) |
 | Policy enforcement | Checkov + Conftest (IaC), Azure Policy (cloud), Kyverno (K8s) |
@@ -96,7 +96,7 @@ go run .
 | ADR | Decision |
 |-----|---------|
 | ADR-1 | Shared AKS cluster per region, namespace-per-BU — operable by 6 engineers |
-| ADR-2 | Flux CD (GitOps pull-based deploy) — resolves private cluster vs hosted runner tension |
+| ADR-2 | Argo CD (GitOps pull-based deploy) — resolves private cluster vs hosted runner tension |
 | ADR-3 | Three-layer policy: Checkov+OPA (IaC), Azure Policy (cloud), Kyverno (K8s) |
 | ADR-4 | Azure Key Vault + CSI driver — credential-free, rotation without outage |
 | ADR-5 | Alibaba Cloud with GitLab CI and RRSA — data sovereignty + CI constraint |
@@ -117,7 +117,7 @@ Both pipelines are green on `main`.
 | `terraform plan` | Syntax-level only. No Azure credentials, so it cannot reach a real plan |
 | Production approval gate | Defined via the `production` environment. Reviewers must be configured in repo settings |
 | Trivy | Reports findings but does not fail the build (`exit-code: 0`) |
-| Flux GitOps deploy (ADR-2) | Designed. The deploy job only prints the steps |
+| Argo CD GitOps deploy (ADR-2) | Runs in CI (kind): Argo CD syncs the app from Git (`deploy/gitops/`), reverts manual drift, and leaves rotated secrets alone. Not installed on AKS by Terraform, and the production deploy job only prints the steps |
 | Runtime secret and rotation (B5) | Runs in CI (kind): the real app manifests deploy under Kyverno, the app reads a mounted secret, the secret is rotated, and the same pod serves the new value with 0 restarts. Evidence: `deploy/overlays/kind/test-rotation.sh`. Limit: a Kubernetes Secret stands in for the Key Vault CSI leg (`deploy/secretprovider/`), which needs a real Azure subscription |
 | Azure Policy definitions (`policy/azure-policy`) | Written, not applied or tested |
 | Alibaba Cloud IaC | Skeleton, not validated |
