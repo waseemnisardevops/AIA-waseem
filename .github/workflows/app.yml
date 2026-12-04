@@ -262,11 +262,43 @@ jobs:
           docker build -t kslacrtestdev.azurecr.io/policy-quote-api:ci app/policy-quote-api
           kind load docker-image kslacrtestdev.azurecr.io/policy-quote-api:ci --name ksl-test
 
-      - name: Deploy the real app manifests (kind overlay)
+      # ── GitOps: Argo CD pulls the app from Git (ADR-2) ──
+      # Installed AFTER the Kyverno policies on purpose: its pods must pass them, which
+      # proves the platform-namespace exclusions work.
+      - name: Install Argo CD (core, headless)
+        run: |
+          kubectl create namespace argocd
+          kubectl apply -n argocd --server-side --force-conflicts \
+            -f https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.4/manifests/core-install.yaml
+          kubectl -n argocd wait deployment --all --for=condition=Available --timeout=240s
+          kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=240s
+
+      - name: Deploy the app through Argo CD (pull from Git, no kubectl apply)
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           # The test pods from the admission tests are no longer needed
           kubectl -n policy-quote-api delete pod test-compliant --ignore-not-found
-          kubectl apply -k deploy/overlays/kind
+          kubectl apply -f deploy/gitops/appproject-bu-platform.yaml
+          # Sync the branch under test (repo is public, so no credential is needed)
+          sed "s|targetRevision: main|targetRevision: ${BRANCH}|" \
+            deploy/gitops/application-policy-quote-api.yaml | kubectl apply -f -
+          kubectl -n argocd wait application/policy-quote-api \
+            --for=jsonpath='{.status.sync.status}'=Synced --timeout=300s
+          kubectl -n argocd wait application/policy-quote-api \
+            --for=jsonpath='{.status.health.status}'=Healthy --timeout=300s
+          kubectl -n argocd get application policy-quote-api
+
+      - name: TEST — self-heal reverts manual drift
+        run: |
+          # Someone changes the live Deployment by hand. Argo CD must put it back to Git.
+          kubectl -n policy-quote-api scale deploy/policy-quote-api --replicas=3
+          for i in $(seq 1 30); do
+            R=$(kubectl -n policy-quote-api get deploy policy-quote-api -o jsonpath='{.spec.replicas}')
+            [ "$R" = "1" ] && echo "PASS: Argo CD reverted drift (replicas back to 1)" && exit 0
+            sleep 5
+          done
+          echo "FAIL: drift was not reverted"; exit 1
 
       - name: TEST — secret is read at runtime and a rotated secret reaches the pod
         run: ./deploy/overlays/kind/test-rotation.sh
@@ -274,6 +306,8 @@ jobs:
       - name: Debug on failure
         if: failure()
         run: |
+          kubectl -n argocd get applications -o wide 2>/dev/null || true
+          kubectl -n argocd describe application policy-quote-api 2>/dev/null | tail -30 || true
           kubectl -n policy-quote-api get pods,events 2>/dev/null | tail -30 || true
           kubectl -n policy-quote-api logs deploy/policy-quote-api --tail=30 2>/dev/null || true
 

@@ -1,0 +1,39 @@
+################################################################################
+# Argo CD AppProject: one per business unit (ADR-1, ADR-2)
+#
+# An AppProject is the BU's boundary inside Argo CD. Applications in this project
+# can only deploy from the listed repository, only into the listed namespaces,
+# and only the listed cluster-scoped kinds. This is how a shared cluster keeps
+# BU deployments apart. Create one project per BU; "bu-platform" is the sample.
+################################################################################
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: bu-platform
+  namespace: argocd
+spec:
+  description: Sample BU "platform" (Kestrel Life)
+  sourceRepos:
+    - https://github.com/waseemnisardevops/AIA-waseem.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: policy-quote-api
+  # BU workloads may not create cluster-scoped objects. The sample overlay includes
+  # its Namespace, so Namespace is allowed here for the demo. In production the
+  # platform team creates namespaces and this whitelist is empty.
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  # Guardrails owned by the platform team cannot be changed by BU deployments
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange
+    - group: networking.k8s.io
+      kind: NetworkPolicy
+  # Production: add `roles` mapping a BU Entra ID group to read/sync rights, e.g.
+  #   roles:
+  #     - name: deployers
+  #       policies: ["p, proj:bu-platform:deployers, applications, sync, bu-platform/*, allow"]
+  #       groups: ["<entra-group-object-id>"]

@@ -1,0 +1,41 @@
+################################################################################
+# Argo CD Application: policy-quote-api
+#
+# Argo CD runs INSIDE the cluster and pulls this path from Git (outbound only), so
+# the GitHub-hosted runner never needs a network path to the private API server
+# (R1 with R2, ADR-2). Automated sync with prune and self-heal keeps the cluster
+# equal to Git.
+#
+# In CI (kind) the targetRevision is replaced with the branch under test. In
+# production the path would be a per-environment overlay whose image tag the
+# pipeline updates.
+################################################################################
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: policy-quote-api
+  namespace: argocd
+spec:
+  project: bu-platform
+  source:
+    repoURL: https://github.com/waseemnisardevops/AIA-waseem.git
+    targetRevision: main
+    path: deploy/overlays/kind
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: policy-quote-api
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - RespectIgnoreDifferences=true
+  # Secret VALUES are owned by Key Vault (production) and rotate outside Git.
+  # Argo CD must neither show them as drift nor overwrite a rotated value.
+  ignoreDifferences:
+    - group: ""
+      kind: Secret
+      name: policy-quote-api-secrets
+      jsonPointers:
+        - /data
+        - /stringData

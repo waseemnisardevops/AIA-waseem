@@ -23,6 +23,14 @@ spec:
           - resources:
               kinds:
                 - Pod
+      # Platform-owned namespaces are not subject to BU workload guardrails
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+                - kyverno
+                - argocd
       validate:
         message: "Privileged containers are not allowed (R6)"
         pattern:
@@ -37,6 +45,14 @@ spec:
           - resources:
               kinds:
                 - Pod
+      # Platform-owned namespaces are not subject to BU workload guardrails
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+                - kyverno
+                - argocd
       validate:
         message: "hostPath volumes are not allowed"
         deny:
@@ -52,6 +68,14 @@ spec:
           - resources:
               kinds:
                 - Pod
+      # Platform-owned namespaces are not subject to BU workload guardrails
+      exclude:
+        any:
+          - resources:
+              namespaces:
+                - kube-system
+                - kyverno
+                - argocd
       validate:
         message: "Containers must not run as root (UID 0)"
         pattern:
