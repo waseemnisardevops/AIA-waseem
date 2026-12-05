@@ -1,0 +1,14 @@
+# Accepted vulnerability exceptions for policy-quote-api (R6, R8).
+#
+# The CI gate fails the build on any CRITICAL finding. An entry here lets one
+# finding through, and only until expired_at; after that date the build fails
+# again. Every entry needs a reason and a reviewer, and is raised through the
+# exception process in docs/rollout.md. Prefer fixing (upgrade the base image or
+# dependency) over adding an entry.
+#
+# Example:
+#   vulnerabilities:
+#     - id: CVE-2025-00000
+#       statement: "No fix released. Code path not used. Approved by Security Lead, ticket #123."
+#       expired_at: 2026-03-31
+vulnerabilities: []

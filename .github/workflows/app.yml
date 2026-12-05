@@ -36,7 +36,7 @@ permissions:
 env:
   APP_DIR: app/policy-quote-api
   IMAGE_NAME: policy-quote-api
-  GO_VERSION: "1.22"
+  GO_VERSION: "1.27"
 
 jobs:
   # ── 1. Build & Unit Tests ──────────────────────────────────────────────────
@@ -137,18 +137,27 @@ jobs:
       - name: Load image
         run: docker load --input /tmp/image.tar
 
-      - name: Run Trivy vulnerability scan
+      # Report: CRITICAL and HIGH findings, for visibility. Does not fail the build.
+      - name: Trivy report (CRITICAL and HIGH, informational)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           input: /tmp/image.tar
           format: table
           severity: CRITICAL,HIGH
-          # exit-code: "0" — scan is informational in this CI demo.
-          # In production with a live ACR and patch SLA, set to "1" to gate on findings.
-          # Distroless base images have minimal attack surface; any findings are in
-          # the Go stdlib or OS layer and tracked in the SBOM (next step).
           exit-code: "0"
 
+      # Gate (R6): the build fails on any CRITICAL finding, fixed or not.
+      # The only way past it is a reviewed, time-limited exception in
+      # app/policy-quote-api/.trivyignore.yaml (expired_at), which matches R8.
+      - name: Trivy gate (fail on CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: /tmp/image.tar
+          format: table
+          severity: CRITICAL
+          exit-code: "1"
+          trivyignores: app/policy-quote-api/.trivyignore.yaml
+          skip-setup-trivy: true
 
   # ── 4. SBOM Generation ─────────────────────────────────────────────────────
   sbom:
