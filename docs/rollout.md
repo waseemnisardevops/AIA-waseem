@@ -81,7 +81,7 @@ The China BU uses self-managed GitLab (mainland China) and cannot move to GitHub
 | Task | Detail |
 |------|--------|
 | Configure RRSA OIDC federation | GitLab CI obtains a short-lived Alibaba STS credential per job. All stored access keys removed from GitLab CI variables. |
-| Add Trivy to GitLab CI pipeline | Scan container images; fail pipeline on CRITICAL/HIGH. |
+| Add Trivy to GitLab CI pipeline | Same gate as GitHub: fail on any CRITICAL, report HIGH, time-limited exceptions file. |
 | Add Syft to GitLab CI pipeline | Generate SBOM for every image pushed. |
 | Deploy Kyverno to ACK in Audit mode | Surface violations without blocking. |
 

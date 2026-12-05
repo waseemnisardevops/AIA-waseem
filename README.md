@@ -79,7 +79,7 @@ conftest test --policy policy/opa policy/opa/fixtures/noncompliant-plan.json
 
 ## Running the Sample Application Locally
 
-Requires: Go 1.22+
+Requires: Go 1.27+
 
 ```bash
 cd app/policy-quote-api
@@ -117,7 +117,7 @@ Both pipelines are green on `main`.
 | Signature verification at admission (R6) | Runs in CI (kind): Kyverno `verifyImages` admits a trusted signature (pinned to digest) and rejects unsigned and untrusted-signer images. Production trust anchor and ACR pattern not wired |
 | `terraform plan` | Syntax-level only. No Azure credentials, so it cannot reach a real plan |
 | Production approval gate | Defined via the `production` environment. Reviewers must be configured in repo settings |
-| Trivy | Reports findings but does not fail the build (`exit-code: 0`) |
+| Trivy | Runs in CI. Two steps: a CRITICAL+HIGH report (non-blocking) and a gate that fails the build on any CRITICAL. Exceptions only through `app/policy-quote-api/.trivyignore.yaml`, each with an `expired_at` date. Current image: 0 findings |
 | Argo CD GitOps deploy (ADR-2) | Runs in CI (kind): Argo CD syncs the app from Git (`deploy/gitops/`), reverts manual drift, and leaves rotated secrets alone. Not installed on AKS by Terraform, and the production deploy job only prints the steps |
 | Runtime secret and rotation (B5) | Runs in CI (kind): the real app manifests deploy under Kyverno, the app reads a mounted secret, the secret is rotated, and the same pod serves the new value with 0 restarts. Evidence: `deploy/overlays/kind/test-rotation.sh`. Limit: a Kubernetes Secret stands in for the Key Vault CSI leg (`deploy/secretprovider/`), which needs a real Azure subscription |
 | Azure Policy definitions (`policy/azure-policy`) | Written, not applied or tested |
