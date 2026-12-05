@@ -1,0 +1,18 @@
+# Changes to these paths need approval from the owners listed.
+# In the real organisation the owners would be teams, for example
+# @kestrel-life/security and @kestrel-life/platform. This is a personal repository,
+# so the only possible owner is the repository owner.
+#
+# Enforcement needs a branch ruleset on main with "Require review from Code
+# Owners". That ruleset is not enabled in this repository.
+
+# Accepted vulnerability exceptions (R6, R8): Security must approve
+/app/policy-quote-api/.trivyignore.yaml   @waseemnisardevops
+
+# Guardrails and their exceptions
+/policy/                                  @waseemnisardevops
+/infra/azure/.checkov.yaml                @waseemnisardevops
+
+# Pipelines (supply chain, R6) and this file itself
+/.github/workflows/                       @waseemnisardevops
+/.github/CODEOWNERS                       @waseemnisardevops
