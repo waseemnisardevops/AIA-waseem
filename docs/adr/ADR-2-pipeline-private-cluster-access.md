@@ -29,7 +29,7 @@ The same tension applies to ACR (private endpoint, not reachable publicly) and K
 ### Option C: GitOps, pull-based (Argo CD or Flux)
 - **Description:** GitHub Actions pushes a code change (updated image tag in a Git repository). A GitOps controller running inside the AKS cluster polls the Git repository and applies changes. The cluster initiates all outbound connections, so the runner never needs to reach the AKS API server.
 - **Pros:** Satisfies both R1 and R2; the cluster drives reconciliation from inside the VNet; Git is the single source of truth; automated self-heal reverts manual drift; works naturally with approval gates (merge to main is the approval).
-- **Cons:** Eventual consistency (not synchronous deploy); a controller to operate; neither Argo CD nor Flux verifies image signatures by itself, so signature checks still need Kyverno or Ratify at admission (R6, not built).
+- **Cons:** Eventual consistency (not synchronous deploy); a controller to operate; neither Argo CD nor Flux verifies image signatures by itself, so signatures are checked by Kyverno at admission (R6, demonstrated in kind).
 
 #### Choosing the GitOps tool: Argo CD (chosen) or Flux
 

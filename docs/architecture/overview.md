@@ -211,7 +211,7 @@ flowchart LR
     L2 -->|"kubectl apply"| L3
 
     subgraph L3["Layer 3: Kubernetes Admission"]
-        Kyverno["Kyverno\n(Enforce mode)\n• restrict-image-registry (R6)\n• require-mandatory-labels (R12)\n• disallow-privileged (R6)"]
+        Kyverno["Kyverno\n(Enforce mode)\n• restrict-image-registry (R6)\n• require-mandatory-labels (R12)\n• disallow-privileged (R6)\n• verify-image-signature (R6)"]
     end
 
     L3 -->|"runtime"| L4

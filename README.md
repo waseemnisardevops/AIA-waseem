@@ -114,6 +114,7 @@ Both pipelines are green on `main`.
 | Go build and tests, image build, Trivy, Syft SBOM | Runs in CI |
 | Kyverno admission in a kind cluster (compliant pod admitted, non-compliant rejected) | Runs in CI |
 | Notation sign and verify against GHCR | Runs in CI, with a self-signed test cert |
+| Signature verification at admission (R6) | Runs in CI (kind): Kyverno `verifyImages` admits a trusted signature (pinned to digest) and rejects unsigned and untrusted-signer images. Production trust anchor and ACR pattern not wired |
 | `terraform plan` | Syntax-level only. No Azure credentials, so it cannot reach a real plan |
 | Production approval gate | Defined via the `production` environment. Reviewers must be configured in repo settings |
 | Trivy | Reports findings but does not fail the build (`exit-code: 0`) |

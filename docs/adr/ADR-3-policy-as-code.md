@@ -55,13 +55,14 @@ The question is: which tools enforce policy, at which layers, and how do we achi
 Additional controls:
 - Mandatory tags (R12): Layer 1 (Conftest), Layer 2 (Azure Policy)
 - No privileged containers (R6): Layer 3 (Kyverno)
+- Signed images only (R6): Layer 3 (Kyverno `verifyImages`, type Notary). Rejects unsigned images and images from an untrusted signer; pins admitted images to a digest. Tested in the kind job. It needs the registry to be reachable from the Kyverno admission controller at admission time, and with `failurePolicy: Fail` a registry outage blocks new pods (fail closed, by design).
 - Private network only (R1): Layer 1 (Checkov + Conftest), Layer 2 (Azure Policy)
 
 ---
 
 ## Implementation note
 
-Kyverno Helm chart is pinned to 3.2.7 in CI. Newer Kyverno releases (v1.20+) no longer accept `kyverno.io/v1 ClusterPolicy`. The policies need migrating to the CEL-based `policies.kyverno.io` types before the pin can be lifted. This is tracked as technical debt.
+Kyverno Helm chart is pinned to 3.2.7 in CI. Newer Kyverno releases (v1.20+) no longer accept `kyverno.io/v1 ClusterPolicy`. The policies need migrating to the CEL-based `policies.kyverno.io` types before the pin can be lifted. This is tracked as technical debt. The signature policy uses the same API and moves with it (to `ImageValidatingPolicy`).
 
 ## Consequences
 
