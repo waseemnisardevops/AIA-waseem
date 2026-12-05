@@ -51,9 +51,12 @@ import sys
 tpl, cert, ip = sys.argv[1:4]
 cert_lines = open(cert).read().strip().splitlines()
 out = []
-for line in open(tpl).read().splitlines():
+lines = open(tpl).read().splitlines()
+for i, line in enumerate(lines):
     if line.strip() == "__TRUST_ANCHOR_CERT__":
-        pad = " " * 20
+        # indent two spaces deeper than the "cert: |-" key above it
+        key = lines[i - 1]
+        pad = " " * (len(key) - len(key.lstrip()) + 2)
         out += [pad + c for c in cert_lines]
     else:
         out.append(line.replace("kslacr*.azurecr.io/*", f"{ip}:5000/*"))
