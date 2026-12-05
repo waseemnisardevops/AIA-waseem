@@ -350,7 +350,7 @@ jobs:
       # GHCR stands in for the private ACR. The Azure OIDC login and ACR import
       # run at the end of this job (ADR-2: stage and import).
       - name: Login to GHCR
-        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
