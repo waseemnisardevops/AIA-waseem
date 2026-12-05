@@ -94,7 +94,14 @@ for case in "unsigned unsigned" "untrusted untrusted"; do
   if OUT=$(pod "$1" "$2" | kubectl apply -f - 2>&1); then
     echo "FAIL: $1 image was admitted"; exit 1
   fi
-  echo "$OUT" | grep -q "verify-image-signature" || { echo "FAIL: rejected, but not by the signature policy:"; echo "$OUT"; exit 1; }
-  echo "PASS: $1 image rejected by verify-image-signature"
+  echo "Kyverno said: $OUT"
+  echo "$OUT" | grep -q "verify-image-signature" || { echo "FAIL: rejected, but not by the signature policy"; exit 1; }
+  # Guard against a false pass: the rejection must be about the signature,
+  # not a timeout or a registry/network error inside the policy.
+  if echo "$OUT" | grep -qiE "timeout|deadline exceeded|connection refused|no such host|i/o timeout"; then
+    echo "FAIL: rejected for an infrastructure reason, not a signature reason"; exit 1
+  fi
+  echo "$OUT" | grep -qiE "signature|verif|trust" || { echo "FAIL: rejection does not mention signature verification"; exit 1; }
+  echo "PASS: $1 image rejected by verify-image-signature (signature reason)"
 done
 echo "ALL SIGNATURE CHECKS PASSED"
