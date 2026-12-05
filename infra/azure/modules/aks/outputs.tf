@@ -14,7 +14,7 @@ output "cluster_fqdn" {
 }
 
 output "kubelet_identity_principal_id" {
-  value       = azurerm_kubernetes_cluster.this.kubelet_identity[0].object_id
+  value       = var.kubelet_identity_object_id
   description = "Kubelet managed identity principal ID (for AcrPull)"
 }
 

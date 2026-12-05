@@ -73,7 +73,7 @@ resource "azurerm_private_endpoint" "acr" {
 # --- RBAC: Allow AKS kubelet to pull images ---
 
 resource "azurerm_role_assignment" "aks_acr_pull" {
-  count                = var.aks_kubelet_identity_principal_id != null ? 1 : 0
+  count                = var.grant_aks_pull ? 1 : 0
   scope                = azurerm_container_registry.this.id
   role_definition_name = "AcrPull"
   principal_id         = var.aks_kubelet_identity_principal_id

@@ -54,11 +54,22 @@ resource "azurerm_kubernetes_cluster" "this" {
     identity_ids = [var.cluster_identity_id]
   }
 
+  # Kubelet (node) identity, created up front so AcrPull can be granted before
+  # the cluster exists. The control-plane identity needs Managed Identity
+  # Operator on it (granted in the root module).
+  kubelet_identity {
+    client_id                 = var.kubelet_identity_client_id
+    object_id                 = var.kubelet_identity_object_id
+    user_assigned_identity_id = var.kubelet_identity_id
+  }
+
   # --- R5: Kubernetes Secrets in etcd encrypted with a customer-managed key ---
-  # Uses the AKS KMS plugin. The versionless key ID lets Key Vault rotation (R4)
-  # take effect without reconfiguring the cluster.
+  # Uses the AKS KMS plugin. AKS needs a VERSIONED key ID here (the provider
+  # rejects a versionless one). After Key Vault rotates the key (R4), the next
+  # Terraform apply moves the cluster to the new version and AKS re-encrypts.
+  # The previous key version must stay enabled until that is done (ADR-4).
   key_management_service {
-    key_vault_key_id         = var.cmk_versionless_id
+    key_vault_key_id         = var.cmk_key_id
     key_vault_network_access = "Private"
   }
 
@@ -172,11 +183,3 @@ resource "azurerm_role_assignment" "aks_private_dns" {
   principal_id         = var.cluster_identity_principal_id
 }
 
-# --- RBAC: Grant AKS kubelet managed identity Managed Identity Operator ---
-# Required for Workload Identity federation
-
-resource "azurerm_role_assignment" "aks_mi_operator" {
-  scope                = var.resource_group_id
-  role_definition_name = "Managed Identity Operator"
-  principal_id         = azurerm_kubernetes_cluster.this.kubelet_identity[0].object_id
-}

@@ -18,7 +18,7 @@ resource "azurerm_policy_definition" "keyvault_no_public" {
           equals = "Microsoft.KeyVault/vaults"
         },
         {
-          field  = "Microsoft.KeyVault/vaults/networkAcls.defaultAction"
+          field     = "Microsoft.KeyVault/vaults/networkAcls.defaultAction"
           notEquals = "Deny"
         }
       ]
@@ -30,8 +30,8 @@ resource "azurerm_policy_definition" "keyvault_no_public" {
 
   parameters = jsonencode({
     effect = {
-      type         = "String"
-      defaultValue = "Deny"
+      type          = "String"
+      defaultValue  = "Deny"
       allowedValues = ["Audit", "Deny", "Disabled"]
     }
   })
@@ -52,7 +52,7 @@ resource "azurerm_policy_definition" "acr_no_public" {
           equals = "Microsoft.ContainerRegistry/registries"
         },
         {
-          field  = "Microsoft.ContainerRegistry/registries/publicNetworkAccess"
+          field     = "Microsoft.ContainerRegistry/registries/publicNetworkAccess"
           notEquals = "Disabled"
         }
       ]
@@ -64,8 +64,8 @@ resource "azurerm_policy_definition" "acr_no_public" {
 
   parameters = jsonencode({
     effect = {
-      type         = "String"
-      defaultValue = "Deny"
+      type          = "String"
+      defaultValue  = "Deny"
       allowedValues = ["Audit", "Deny", "Disabled"]
     }
   })
@@ -86,7 +86,7 @@ resource "azurerm_policy_definition" "aks_private_cluster" {
           equals = "Microsoft.ContainerService/managedClusters"
         },
         {
-          field  = "Microsoft.ContainerService/managedClusters/apiServerAccessProfile.enablePrivateCluster"
+          field     = "Microsoft.ContainerService/managedClusters/apiServerAccessProfile.enablePrivateCluster"
           notEquals = true
         }
       ]
@@ -98,8 +98,8 @@ resource "azurerm_policy_definition" "aks_private_cluster" {
 
   parameters = jsonencode({
     effect = {
-      type         = "String"
-      defaultValue = "Deny"
+      type          = "String"
+      defaultValue  = "Deny"
       allowedValues = ["Audit", "Deny", "Disabled"]
     }
   })

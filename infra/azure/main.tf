@@ -122,6 +122,21 @@ resource "azurerm_user_assigned_identity" "aks" {
   tags                = local.common_tags
 }
 
+# Kubelet (node) identity. AcrPull is granted to it in the ACR module.
+resource "azurerm_user_assigned_identity" "aks_kubelet" {
+  name                = "${local.prefix}-mi-aks-kubelet-${local.environment}"
+  location            = local.location
+  resource_group_name = azurerm_resource_group.platform.name
+  tags                = local.common_tags
+}
+
+# AKS requires the control-plane identity to manage the kubelet identity
+resource "azurerm_role_assignment" "aks_kubelet_operator" {
+  scope                = azurerm_user_assigned_identity.aks_kubelet.id
+  role_definition_name = "Managed Identity Operator"
+  principal_id         = azurerm_user_assigned_identity.aks.principal_id
+}
+
 resource "azurerm_role_assignment" "aks_kv_crypto_user" {
   scope                = module.keyvault.key_vault_id
   role_definition_name = "Key Vault Crypto User"
@@ -158,7 +173,7 @@ module "acr" {
   cmk_key_id                        = module.keyvault.cmk_id
   cmk_identity_client_id            = azurerm_user_assigned_identity.acr.client_id
   acr_identity_id                   = azurerm_user_assigned_identity.acr.id
-  aks_kubelet_identity_principal_id = module.aks.kubelet_identity_principal_id
+  aks_kubelet_identity_principal_id = azurerm_user_assigned_identity.aks_kubelet.principal_id
   ci_pipeline_principal_id          = var.ci_pipeline_principal_id
   tags                              = local.common_tags
 
@@ -181,15 +196,17 @@ module "aks" {
   aks_private_dns_zone_id       = module.network.aks_private_dns_zone_id
   key_vault_id                  = module.keyvault.key_vault_id
   cmk_key_id                    = module.keyvault.cmk_id
-  cmk_versionless_id            = module.keyvault.cmk_versionless_id
   cluster_identity_id           = azurerm_user_assigned_identity.aks.id
   cluster_identity_principal_id = azurerm_user_assigned_identity.aks.principal_id
+  kubelet_identity_id           = azurerm_user_assigned_identity.aks_kubelet.id
+  kubelet_identity_client_id    = azurerm_user_assigned_identity.aks_kubelet.client_id
+  kubelet_identity_object_id    = azurerm_user_assigned_identity.aks_kubelet.principal_id
   log_analytics_workspace_id    = azurerm_log_analytics_workspace.platform.id
   aks_admin_group_object_ids    = var.aks_admin_group_object_ids
   kubernetes_version            = var.kubernetes_version
   tags                          = local.common_tags
 
-  depends_on = [module.network, module.keyvault, azurerm_role_assignment.aks_kv_crypto_user]
+  depends_on = [module.network, module.keyvault, azurerm_role_assignment.aks_kv_crypto_user, azurerm_role_assignment.aks_kubelet_operator]
 }
 
 # --- Workload Identity for policy-quote-api (R3: B5) ---

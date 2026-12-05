@@ -416,6 +416,30 @@ jobs:
           notation verify ${{ steps.push.outputs.image-ref }}
           echo "PASS: Signature verified"
 
+      # ── Azure sign-in with OIDC federation (R3) and stage-and-import (ADR-2) ──
+      # Runs only when the Azure repository variables are set; skipped here because
+      # this repository has no Azure account. No client secret exists anywhere.
+      - name: Azure login (OIDC federation, no stored secret)
+        if: vars.AZURE_CLIENT_ID != ''
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # The private ACR is not reachable from a hosted runner (R1), so the image is
+      # imported through Azure Resource Manager instead of pushed. Untested: carrying
+      # the Notation signature across the import still needs to be verified (ADR-2).
+      - name: Import image into the private ACR (stage and import)
+        if: vars.AZURE_CLIENT_ID != '' && vars.ACR_NAME != ''
+        run: |
+          az acr import \
+            --name "${{ vars.ACR_NAME }}" \
+            --source "${{ steps.push.outputs.image-ref }}" \
+            --image "policy-quote-api:${{ steps.push.outputs.image-tag }}" \
+            --username "${{ github.actor }}" \
+            --password "${{ secrets.GITHUB_TOKEN }}"
+
   # ── 7. Deploy to Production (approval gate, B2) ────────────────────────────
   deploy-prod:
     name: Deploy to Production

@@ -221,3 +221,54 @@ flowchart LR
         Monitor["Azure Monitor\n+ Log Analytics\n(compliance evidence, R7)"]
     end
 ```
+
+---
+
+## Diagram 6: Identity flows (no stored credentials, R3)
+
+Every arrow is a short-lived token exchange; nothing in the diagram is a client secret, access key or password.
+
+```mermaid
+flowchart LR
+    subgraph CI["1. Pipeline to Azure (GitHub Actions)"]
+        GHJob["Workflow job\n(id-token: write)"]
+        GHOIDC["GitHub OIDC issuer\ntoken.actions.githubusercontent.com"]
+        FedCI["Federated credential\non a managed identity\n(subject: repo + branch/environment)"]
+        EntraCI["Entra ID"]
+        AzRes["Azure Resource Manager\n(plan, ACR import)"]
+        GHJob -->|"1. request JWT"| GHOIDC
+        GHOIDC -->|"2. short-lived JWT"| GHJob
+        GHJob -->|"3. azure/login"| EntraCI
+        FedCI -.->|"trust rule"| EntraCI
+        EntraCI -->|"4. access token"| AzRes
+    end
+
+    subgraph WL["2. Pod to Key Vault (AKS Workload Identity)"]
+        Pod["policy-quote-api pod\nSA policy-quote-api-sa"]
+        AKSIss["AKS OIDC issuer"]
+        FedWL["Federated credential on\nksl-mi-policy-quote-api\n(subject: system:serviceaccount:\npolicy-quote-api:policy-quote-api-sa)"]
+        EntraWL["Entra ID"]
+        KV["Key Vault\n(Key Vault Secrets User)"]
+        Pod -->|"1. projected SA token"| EntraWL
+        AKSIss -.->|"signs SA token"| Pod
+        FedWL -.->|"trust rule"| EntraWL
+        EntraWL -->|"2. access token"| Pod
+        Pod -->|"3. read secret via CSI driver\n(private endpoint)"| KV
+    end
+
+    subgraph CN["3. China BU (Alibaba Cloud), designed"]
+        GL["GitLab CI job\n(ID token)"]
+        RAMOIDC["RAM OIDC provider"]
+        STS["Alibaba STS\n(temporary credential)"]
+        ACKPod["ACK pod (RRSA)"]
+        KMS["Alibaba KMS"]
+        GL -->|"JWT"| RAMOIDC --> STS
+        ACKPod -->|"SA token"| RAMOIDC
+        STS -->|"assume RAM role"| KMS
+    end
+
+    classDef designed fill:#fff3cd,stroke:#b8860b,stroke-dasharray: 5 5
+    class GL,RAMOIDC,STS,ACKPod,KMS designed
+```
+
+**Status:** flow 1 is written in both workflows and skipped in CI (no Azure account). Flow 2 is in Terraform (federated credential, role assignment) and the deployment manifests; the Key Vault leg is not run. Flow 3 is in `infra/alicloud/` as a skeleton.

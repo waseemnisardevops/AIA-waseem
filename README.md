@@ -36,9 +36,19 @@ This repository contains the design and implementation of a shared, secure path 
 
 ---
 
+## Why Terraform
+
+- **One tool for both clouds.** The same language, review flow and policy checks cover Azure and the Alibaba Cloud BU (R7). Bicep is Azure-only.
+- **Policy checks on the plan.** Checkov and OPA/Conftest read Terraform code and plan JSON, and `terraform test` runs offline with mocked providers (B1).
+- **Known to most platform engineers**, which matters for a team of six (R11).
+
+OpenTofu is a drop-in alternative; I would switch if the group objects to Terraform's licence. Bicep would be the choice only if the platform were Azure-only.
+
 ## Running the Pipelines
 
-Both pipelines run without a cloud account. The infra pipeline uses `terraform init -backend=false` and validates/lints without applying. The app pipeline builds the container image, runs Trivy and Syft, and runs the Kyverno admission tests in a `kind` cluster.
+Both pipelines run without a cloud account. The infra pipeline validates, lints and scans the Terraform, then runs `terraform test` with a mocked Azure provider. The app pipeline builds the container image, runs Trivy and Syft, and runs the Kyverno admission tests in a `kind` cluster.
+
+Cloud sign-in uses OIDC federation (`azure/login`, no client secret). Those steps run only when the repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` are set, so they are skipped in this repository.
 
 **Pipeline status:** See the Actions tab on this repository.
 
@@ -47,7 +57,7 @@ If a job fails, the reason is noted in that job's log and in the README section 
 ### Infrastructure pipeline jobs
 
 ```
-format → validate → lint → security-scan → policy-check → plan
+format → validate → lint → security-scan → policy-check → test → plan (Azure, OIDC; only when configured)
 ```
 
 ### Application pipeline jobs
@@ -115,10 +125,11 @@ Both pipelines are green on `main`.
 | Kyverno admission in a kind cluster (compliant pod admitted, non-compliant rejected) | Runs in CI |
 | Notation sign and verify against GHCR | Runs in CI, with a self-signed test cert |
 | Signature verification at admission (R6) | Runs in CI (kind): Kyverno `verifyImages` admits a trusted signature (pinned to digest) and rejects unsigned and untrusted-signer images. Production trust anchor and ACR pattern not wired |
-| `terraform plan` | Syntax-level only. No Azure credentials, so it cannot reach a real plan |
+| `terraform test` (B1) | Runs in CI with a mocked azurerm provider: plans the real modules and asserts private AKS API, KMS encryption of Secrets, no local admin, workload identity, NAT outbound, private Key Vault with purge protection and a 180-day HSM key, private registry with no admin user, mandatory tags, and rejects an invalid `data-class`. Evidence: `infra/azure/tests/platform.tftest.hcl` |
+| `terraform plan` and ACR import with OIDC sign-in | Written (`azure/login`, federated credential, no secret). Skipped: runs only when the Azure repository variables are set |
 | Production approval gate | Defined via the `production` environment. Reviewers must be configured in repo settings |
 | Trivy | Runs in CI. Two steps: a CRITICAL+HIGH report (non-blocking) and a gate that fails the build on any CRITICAL. Exceptions only through `app/policy-quote-api/.trivyignore.yaml`, each with an `expired_at` date. Current image: 0 findings |
 | Argo CD GitOps deploy (ADR-2) | Runs in CI (kind): Argo CD syncs the app from Git (`deploy/gitops/`), reverts manual drift, and leaves rotated secrets alone. Not installed on AKS by Terraform, and the production deploy job only prints the steps |
 | Runtime secret and rotation (B5) | Runs in CI (kind): the real app manifests deploy under Kyverno, the app reads a mounted secret, the secret is rotated, and the same pod serves the new value with 0 restarts. Evidence: `deploy/overlays/kind/test-rotation.sh`. Limit: a Kubernetes Secret stands in for the Key Vault CSI leg (`deploy/secretprovider/`), which needs a real Azure subscription |
-| Azure Policy definitions (`policy/azure-policy`) | Written, not applied or tested |
+| Azure Policy definitions and assignments (`policy/azure-policy`) | Formatted and validated in CI. Not applied (no Azure account) |
 | Alibaba Cloud IaC | Skeleton, not validated |

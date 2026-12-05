@@ -74,3 +74,9 @@ variable "dr_location" {
   description = "DR region for registry geo-replication"
   default     = "eastasia"
 }
+
+variable "grant_aks_pull" {
+  type        = bool
+  description = "Grant AcrPull to the AKS kubelet identity. A bool, because count cannot depend on a value known only after apply"
+  default     = true
+}

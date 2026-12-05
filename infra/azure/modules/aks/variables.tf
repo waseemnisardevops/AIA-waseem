@@ -110,7 +110,18 @@ variable "cluster_identity_principal_id" {
   description = "Principal ID of the AKS control plane identity"
 }
 
-variable "cmk_versionless_id" {
+
+variable "kubelet_identity_id" {
   type        = string
-  description = "Versionless Key Vault key ID used for KMS etcd encryption (R5)"
+  description = "User-assigned managed identity ID for the kubelet (node) identity"
+}
+
+variable "kubelet_identity_client_id" {
+  type        = string
+  description = "Client ID of the kubelet identity"
+}
+
+variable "kubelet_identity_object_id" {
+  type        = string
+  description = "Object (principal) ID of the kubelet identity"
 }

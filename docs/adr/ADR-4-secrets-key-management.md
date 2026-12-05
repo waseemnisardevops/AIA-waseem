@@ -54,7 +54,7 @@ Key Vault CMK (RSA 2048, HSM-backed)
 
 Key Vault supports key versioning. When a new key version is created by the auto-rotation policy (30 days before expiry):
 1. The new version is activated; previous versions stay available for decrypting existing data.
-2. The AKS KMS plugin and the Disk Encryption Set reference the versionless key ID, so they follow the current version without reconfiguration.
+2. The AKS KMS plugin and the Disk Encryption Set reference a **specific key version** (AKS rejects a versionless key ID; this was caught by the Terraform tests). After Key Vault rotates the key, the next `terraform apply` reads the key's new current version and moves both to it. Until that apply has run, they keep using the previous version, which therefore must stay enabled. The expected Terraform behaviour still needs to be verified in a real subscription.
 3. Existing Kubernetes Secrets in etcd stay encrypted under the old key version until they are rewritten. After each rotation the platform team runs `kubectl get secrets -A -o json | kubectl replace -f -` to re-encrypt them under the new version. Until that runs, the old key version must not be disabled or deleted. This is the recovery-relevant step: never delete old versions until re-encryption is confirmed.
 4. For application secrets: the CSI driver polls Key Vault every 2 minutes (configured via `secretRotationInterval` on AKS). When a secret value is updated in Key Vault, the mounted file is updated in place. The application reads the file on the next request — no pod restart required.
 

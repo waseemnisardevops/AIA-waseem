@@ -46,11 +46,12 @@ The question is: which tools enforce policy, at which layers, and how do we achi
 | 2 — Cloud control plane | Azure Policy (Azure) / Alibaba Cloud Config (China BU) | All resource creates/updates | Real-time, Deny mode (R8) |
 | 3 — K8s admission | Kyverno | All pods on all clusters | kubectl apply |
 
-**Controls enforced at all three layers (B3 requirement):**  
-"Images must come from approved registry only" (R6):
-- Layer 1: Conftest OPA policy on `azurerm_container_registry` in plan JSON
-- Layer 2: Azure Policy denying ACR with `publicNetworkAccess=Enabled`
-- Layer 3: Kyverno `ClusterPolicy` rejecting pods with non-ACR images
+**Control enforced at all three layers (B3 requirement): mandatory tags (R12)**
+- Layer 1, pull request: `policy/opa/tagging.rego` denies any planned resource missing `bu-code`, `data-class`, `cost-centre` or `owner`, or with an invalid `data-class`. Tests: `tagging_test.rego` (compliant and non-compliant), plus the Conftest fixtures. The Terraform tests (`infra/azure/tests/`) also assert the tags and reject an invalid `data-class`.
+- Layer 2, Azure control plane: `policy/azure-policy/require-tags.tf`, one definition per tag, an initiative, and a management-group assignment in Deny mode. Validated in CI, not applied.
+- Layer 3, Kubernetes admission: `policy/kyverno/require-labels.yaml` rejects pods without the same four keys as labels (Kubernetes has labels, not tags). Tested in the kind job.
+
+The registry control is enforced at all three points too, but with a different rule at each: OPA and Azure Policy check that the registry is private; Kyverno checks that images come from it.
 
 Additional controls:
 - Mandatory tags (R12): Layer 1 (Conftest), Layer 2 (Azure Policy)

@@ -30,7 +30,7 @@ permissions:
   pull-requests: write
 
 env:
-  TF_VERSION: "1.8.5"
+  TF_VERSION: "1.12.2"
   TFLINT_VERSION: "v0.51.1"
   OPA_VERSION: "v0.65.0"
   WORKING_DIR: infra/azure
@@ -71,6 +71,14 @@ jobs:
       - name: Terraform validate
         run: terraform validate
         working-directory: ${{ env.WORKING_DIR }}
+
+      # Azure Policy definitions and assignments (B3, control-plane layer)
+      - name: Validate Azure Policy code
+        working-directory: policy/azure-policy
+        run: |
+          terraform fmt -check
+          terraform init -backend=false -input=false
+          terraform validate
 
   # ── 3. Lint ────────────────────────────────────────────────────────────────
   lint:
@@ -165,9 +173,9 @@ jobs:
             echo "PASS: non-compliant plan correctly rejected"
           fi
 
-  # ── 6. Terraform Plan (mock — no cloud credentials needed) ─────────────────
-  plan:
-    name: Terraform Plan
+  # ── 6. Terraform tests (mocked provider, no cloud account) ─────────────────
+  test:
+    name: Terraform Test
     runs-on: ubuntu-latest
     needs: [format, validate, lint, security-scan, policy-check]
     steps:
@@ -178,24 +186,56 @@ jobs:
         with:
           terraform_version: ${{ env.TF_VERSION }}
 
-      - name: Terraform init (mock backend)
+      - name: Terraform init
         run: terraform init -backend=false -input=false
         working-directory: ${{ env.WORKING_DIR }}
 
-      - name: Terraform plan (validation only — no live Azure credentials)
-        # In real deployment, OIDC auth is used (ARM_USE_OIDC=true).
-        # For the assessment (no cloud account), we use -input=false and
-        # allow the plan to fail on missing provider auth — the validate
-        # step above already confirms the configuration is structurally correct.
-        run: |
-          terraform plan \
-            -var="environment=dev" \
-            -var="bu_code=platform" \
-            -var="cost_centre=CC-PLATFORM-001" \
-            -var="owner=platform-team@kestrellife.example" \
-            -input=false \
-            -no-color 2>&1 | head -50 || true
-          echo "Plan step completed (mock mode — expected to fail without Azure credentials)"
+      # Plans the real modules with a mocked azurerm provider and asserts the
+      # settings R1, R3, R4, R5 and R12 depend on (infra/azure/tests/)
+      - name: Terraform test
+        run: terraform test
         working-directory: ${{ env.WORKING_DIR }}
-        env:
-          ARM_SKIP_PROVIDER_REGISTRATION: "true"
+
+  # ── 7. Real plan against Azure (runs only when Azure is configured) ────────
+  # Signs in with OIDC federation: GitHub issues a short-lived token, Entra ID
+  # trusts it through a federated credential, and no client secret exists (R3).
+  # Skipped in this repository because the repository variables are not set
+  # (there is no Azure account). The IDs are repository variables, never in Git.
+  plan:
+    name: Terraform Plan (Azure, OIDC)
+    runs-on: ubuntu-latest
+    needs: [test]
+    if: vars.AZURE_CLIENT_ID != ''
+    env:
+      ARM_USE_OIDC: "true"
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Azure login (OIDC federation, no stored secret)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Terraform init (remote state, OIDC)
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          terraform init -input=false \
+            -backend-config="resource_group_name=${{ vars.TFSTATE_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ vars.TFSTATE_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=tfstate" \
+            -backend-config="key=platform/dev/terraform.tfstate" \
+            -backend-config="use_oidc=true"
+
+      - name: Terraform plan
+        working-directory: ${{ env.WORKING_DIR }}
+        run: terraform plan -input=false -var-file=environments/dev/terraform.tfvars

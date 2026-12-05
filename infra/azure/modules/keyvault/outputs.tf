@@ -18,7 +18,3 @@ output "cmk_id" {
   description = "Customer-managed key ID"
 }
 
-output "cmk_versionless_id" {
-  value       = azurerm_key_vault_key.cmk.versionless_id
-  description = "Customer-managed key versionless ID (always points to current version)"
-}
