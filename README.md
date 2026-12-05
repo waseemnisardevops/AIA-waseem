@@ -46,7 +46,7 @@ OpenTofu is a drop-in alternative; I would switch if the group objects to Terraf
 
 ## Running the Pipelines
 
-Both pipelines run without a cloud account. The infra pipeline validates, lints and scans the Terraform, then runs `terraform test` with a mocked Azure provider. The app pipeline builds the container image, runs Trivy and Syft, and runs the Kyverno admission tests in a `kind` cluster.
+Both pipelines run without a cloud account. The infra pipeline validates, lints and scans the Terraform, then runs `terraform test` with a mocked Azure provider. The app pipeline builds the container image, runs Trivy (scan and SBOM), and runs the Kyverno admission tests in a `kind` cluster.
 
 Cloud sign-in uses OIDC federation (`azure/login`, no client secret). Those steps run only when the repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` are set, so they are skipped in this repository.
 
@@ -63,7 +63,7 @@ format → validate → lint → security-scan → policy-check → test → pla
 ### Application pipeline jobs
 
 ```
-build-test → container-build → scan → sbom → k8s-policy-test → push-sign → deploy-prod
+build-test → container-build → scan (Trivy scan + SBOM) → k8s-policy-test → push-sign → deploy-prod
 ```
 
 `push-sign` and `deploy-prod` only run on push to `main` (not PRs). `deploy-prod` requires a manual approval in the GitHub `production` environment.
@@ -121,7 +121,7 @@ Both pipelines are green on `main`.
 |------|--------|
 | Terraform fmt, validate, TFLint, Checkov (64 pass, 4 documented skips in `infra/azure/.checkov.yaml`) | Runs in CI |
 | OPA unit tests and Conftest on compliant and non-compliant plan fixtures | Runs in CI |
-| Go build and tests, image build, Trivy, Syft SBOM | Runs in CI |
+| Go build and tests, image build, Trivy scan, CycloneDX SBOM (Trivy, kept as a build artifact) | Runs in CI |
 | Kyverno admission in a kind cluster (compliant pod admitted, non-compliant rejected) | Runs in CI |
 | Notation sign and verify against GHCR | Runs in CI, with a self-signed test cert |
 | Signature verification at admission (R6) | Runs in CI (kind): Kyverno `verifyImages` admits a trusted signature (pinned to digest) and rejects unsigned and untrusted-signer images. Production trust anchor and ACR pattern not wired |

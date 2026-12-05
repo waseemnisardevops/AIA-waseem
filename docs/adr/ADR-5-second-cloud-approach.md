@@ -59,7 +59,7 @@ The question is: how do we apply the same platform controls to the China BU whil
 The GitLab CI pipeline in mainland China must meet the same controls as the GitHub Actions pipeline. Parity is achieved by:
 1. Storing the same pipeline template logic (lint, scan, sign, deploy) in the internal GitLab instance.
 2. Using RRSA OIDC federation for all cloud access — no stored access keys in GitLab CI variables.
-3. Using Trivy and Syft (open-source, no external service call needed) for scanning and SBOM.
+3. Using Trivy (open-source; scanning and SBOM in one tool) for scanning and SBOM. Its vulnerability database must be mirrored inside China, because downloads from outside are unreliable (R10).
 4. Using Notation with an Alibaba KMS signing key for image signing.
 5. The same Kyverno policies deployed to ACK as on AKS.
 
@@ -76,7 +76,7 @@ The GitLab BU must meet the same pipeline controls within 3 months before it mov
 | Month | Deliverable |
 |-------|------------|
 | M1 | RRSA federation configured; no long-lived access keys in GitLab CI variables |
-| M1 | Trivy + Syft added to GitLab CI pipeline |
+| M1 | Trivy (scan and SBOM) added to GitLab CI pipeline |
 | M2 | Notation image signing configured with Alibaba KMS key |
 | M2 | Kyverno policies deployed to ACK; registry restriction enforced |
 | M3 | Alibaba Cloud Config rules deployed; compliance view available |
