@@ -189,7 +189,6 @@ module "aks" {
   environment                   = local.environment
   location                      = local.location
   resource_group_name           = azurerm_resource_group.platform.name
-  resource_group_id             = azurerm_resource_group.platform.id
   aks_system_subnet_id          = module.network.aks_system_subnet_id
   aks_user_subnet_id            = module.network.aks_user_subnet_id
   vnet_id                       = module.network.vnet_id

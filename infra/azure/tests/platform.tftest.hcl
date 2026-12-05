@@ -62,7 +62,6 @@ run "aks_is_private_and_encrypted" {
     environment                   = "dev"
     location                      = "southeastasia"
     resource_group_name           = "ksl-rg-test"
-    resource_group_id             = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/ksl-rg-test"
     aks_system_subnet_id          = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/ksl-rg-test/providers/Microsoft.Network/virtualNetworks/vnet/subnets/aks-system"
     aks_user_subnet_id            = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/ksl-rg-test/providers/Microsoft.Network/virtualNetworks/vnet/subnets/aks-user"
     vnet_id                       = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/ksl-rg-test/providers/Microsoft.Network/virtualNetworks/vnet"
