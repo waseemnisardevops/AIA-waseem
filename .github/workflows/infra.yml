@@ -1,11 +1,14 @@
 ################################################################################
-# Infrastructure Pipeline — B2
+# Infrastructure Pipeline (B1, B2)
 #
-# Runs on every PR and push to main that touches infra/ or policy/
-# Jobs: format → validate → lint → security-scan → policy-check → plan
+# Triggers: push and pull request to main that touch infra/, policy/ or this file.
 #
-# Cloud sign-in uses OIDC federation (ARM_USE_OIDC=true) — no client secret (R3)
-# Plan step runs but does NOT apply (no cloud account required for assessment)
+# Jobs (no cloud account needed):
+#   format, validate (incl. Azure Policy code), lint (TFLint), security-scan
+#   (Checkov), policy-check (OPA tests + Conftest): run in parallel
+#   test: terraform test with a mocked azurerm provider (infra/azure/tests/)
+#   plan: real plan with OIDC sign-in (R3). Runs only when the Azure repository
+#     variables are set, so it is skipped here. There is no apply job (ADR-2).
 ################################################################################
 
 name: Infrastructure CI

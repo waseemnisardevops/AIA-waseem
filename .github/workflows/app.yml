@@ -1,12 +1,20 @@
 ################################################################################
-# Application Pipeline — B2
+# Application Pipeline (B2)
 #
-# Runs on push/PR that touches app/ or deploy/
-# Jobs: build → test → scan + SBOM → k8s-policy-test → push + sign → deploy
+# Triggers: push and pull request to main that touch app/, deploy/,
+# policy/kyverno/ or this file.
 #
-# Cloud sign-in uses OIDC (no stored credentials, R3)
-# Deployment to production requires a manual approval gate (B2)
-# Image signing uses ACR + Notation (R6) — self-signed cert in CI demo
+# Jobs:
+#   build-test -> container-build -> scan (Trivy report, CRITICAL gate, SBOM)
+#   k8s-policy-test (kind, runs in parallel): Kyverno admission, Argo CD sync and
+#     self-heal, secret rotation, image signature verification at admission
+#   push-sign (push to main only): push to GHCR, Notation sign and verify, then
+#     Azure OIDC login and ACR import (skipped unless Azure variables are set)
+#   deploy-prod: waits for approval on the "production" environment
+#
+# No stored cloud credentials (R3): GHCR uses the short-lived GITHUB_TOKEN and
+# Azure sign-in uses OIDC federation. CI signs with a Notation test certificate;
+# production would sign with a Key Vault key (not built).
 ################################################################################
 
 name: Application CI/CD
@@ -120,7 +128,7 @@ jobs:
           name: container-image
           path: /tmp/image.tar
 
-  # ── 3. Security Scan ───────────────────────────────────────────────────────
+  # ── 3. Scan and SBOM (Trivy) ───────────────────────────────────────────────
   scan:
     name: Scan and SBOM (Trivy)
     runs-on: ubuntu-latest
@@ -175,7 +183,7 @@ jobs:
           name: sbom
           path: sbom.cdx.json
 
-  # ── 5. Kubernetes Policy Test (kind cluster, B4) ───────────────────────────
+  # ── 4. Kubernetes tests in a kind cluster (B4, B5, R6, ADR-2) ──────────────
   k8s-policy-test:
     name: Kubernetes Admission Policy Test (kind)
     runs-on: ubuntu-latest
@@ -320,7 +328,7 @@ jobs:
           kubectl get clusterpolicy -o wide 2>/dev/null || true
           kubectl get policyreport -A 2>/dev/null || true
 
-  # ── 6. Push & Sign (main branch only) ─────────────────────────────────────
+  # ── 5. Push and sign (push to main only) ──────────────────────────────────
   push-sign:
     name: Push and Sign Image
     runs-on: ubuntu-latest
@@ -339,8 +347,8 @@ jobs:
       - name: Load image
         run: docker load --input /tmp/image.tar
 
-      # In production: Azure OIDC login then az acr login (R3)
-      # For assessment: push to GHCR as ACR stand-in
+      # GHCR stands in for the private ACR. The Azure OIDC login and ACR import
+      # run at the end of this job (ADR-2: stage and import).
       - name: Login to GHCR
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
@@ -421,7 +429,7 @@ jobs:
             --username "${{ github.actor }}" \
             --password "${{ secrets.GITHUB_TOKEN }}"
 
-  # ── 7. Deploy to Production (approval gate, B2) ────────────────────────────
+  # ── 6. Deploy to production (approval gate, B2) ───────────────────────────
   deploy-prod:
     name: Deploy to Production
     runs-on: ubuntu-latest
