@@ -303,9 +303,22 @@ jobs:
       - name: TEST — secret is read at runtime and a rotated secret reaches the pod
         run: ./deploy/overlays/kind/test-rotation.sh
 
+      # ── R6: signature verification at admission ──
+      - name: Install Notation
+        run: |
+          curl -sSfLo notation.tar.gz \
+            https://github.com/notaryproject/notation/releases/download/v1.1.1/notation_1.1.1_linux_amd64.tar.gz
+          tar xzf notation.tar.gz notation
+          sudo mv notation /usr/local/bin/notation
+          notation version
+
+      - name: TEST — Kyverno admits only images signed by the trusted key
+        run: ./policy/kyverno/tests/test-verify-images.sh
+
       - name: Debug on failure
         if: failure()
         run: |
+          kubectl -n kyverno logs deploy/kyverno-admission-controller --tail=40 2>/dev/null || true
           kubectl -n argocd get applications -o wide 2>/dev/null || true
           kubectl -n argocd describe application policy-quote-api 2>/dev/null | tail -30 || true
           kubectl -n policy-quote-api get pods,events 2>/dev/null | tail -30 || true
