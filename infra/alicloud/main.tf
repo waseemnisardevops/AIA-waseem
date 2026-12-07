@@ -1,6 +1,6 @@
 ################################################################################
 # Kestrel Life — Alibaba Cloud (China BU) Skeleton
-# Region: cn-shanghai (mainland China — data sovereignty R10, R61)
+# Region: cn-shanghai (mainland China — data sovereignty, R10)
 #
 # This IaC skeleton mirrors the Azure platform building blocks on Alibaba Cloud.
 # It does not need to run; it demonstrates the architecture pattern (B6).

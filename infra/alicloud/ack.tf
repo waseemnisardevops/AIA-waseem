@@ -5,12 +5,12 @@
 ################################################################################
 
 resource "alicloud_cs_managed_kubernetes" "china_bu" {
-  name                 = "${local.prefix}-ack-${local.environment}"
-  cluster_spec         = "ack.pro.small"
-  version              = var.kubernetes_version
+  name         = "${local.prefix}-ack-${local.environment}"
+  cluster_spec = "ack.pro.small"
+  version      = var.kubernetes_version
 
   # R1: Private API server
-  api_server_public_eip = false
+  slb_internet_enabled = false # no public API server endpoint
 
   # Node VSwitches
   worker_vswitch_ids = [alicloud_vswitch.ack_nodes.id]
@@ -20,16 +20,16 @@ resource "alicloud_cs_managed_kubernetes" "china_bu" {
   encryption_provider_key = alicloud_kms_key.cmk.id
 
   # Network
-  service_cidr    = "10.100.0.0/16"
-  pod_cidr        = "172.20.0.0/16"
-  proxy_mode      = "ipvs"
+  service_cidr = "10.100.0.0/16"
+  pod_cidr     = "172.20.0.0/16"
+  proxy_mode   = "ipvs"
 
   # R3: Enable RRSA for workload identity (no long-lived credentials)
   enable_rrsa = true
 
   # Security
-  load_balancer_spec     = "slb.s2.small"
-  delete_protection      = true
+  load_balancer_spec  = "slb.s2.small"
+  deletion_protection = true
 
   tags = local.common_tags
 }

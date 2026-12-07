@@ -5,16 +5,16 @@
 ################################################################################
 
 resource "alicloud_kms_key" "cmk" {
-  description             = "Kestrel Life China BU CMK — ${var.environment}"
-  key_usage               = "ENCRYPT/DECRYPT"
-  key_spec                = "Aliyun_AES_256"
-  origin                  = "Aliyun_KMS" # Key generated inside Alibaba HSM (stays in China)
-  protection_level        = "HSM"        # Hardware Security Module
-  enable_automatic_rotation = true
-  rotation_interval       = "7776000s"   # 180 days in seconds (R4)
-  pending_window_in_days  = 30
-  status                  = "Enabled"
-  tags                    = local.common_tags
+  description            = "Kestrel Life China BU CMK — ${var.environment}"
+  key_usage              = "ENCRYPT/DECRYPT"
+  key_spec               = "Aliyun_AES_256"
+  origin                 = "Aliyun_KMS" # Key generated inside Alibaba HSM (stays in China)
+  protection_level       = "HSM"        # Hardware Security Module
+  automatic_rotation     = "Enabled"
+  rotation_interval      = "7776000s" # 180 days in seconds (R4)
+  pending_window_in_days = 30
+  status                 = "Enabled"
+  tags                   = local.common_tags
 }
 
 # KMS Instance for dedicated HSM (required for customer-managed keys in China)
