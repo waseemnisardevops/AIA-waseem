@@ -5,8 +5,8 @@
 #
 # Jobs (no cloud account needed):
 #   format, validate (incl. Azure Policy code), lint (TFLint), security-scan
-#   (Checkov), policy-check (OPA tests + Conftest): run in parallel
-#   test: terraform test with a mocked azurerm provider (infra/azure/tests/)
+#   (Checkov), policy-check (OPA tests + Conftest), test (terraform test with a
+#   mocked azurerm provider, infra/azure/tests/): all run in parallel
 #   plan: real plan with OIDC sign-in (R3). Runs only when the Azure repository
 #     variables are set, so it is skipped here. There is no apply job (ADR-2).
 ################################################################################
@@ -180,7 +180,7 @@ jobs:
   test:
     name: Terraform Test
     runs-on: ubuntu-latest
-    needs: [format, validate, lint, security-scan, policy-check]
+    # Runs alongside the other checks, so one run reports every problem at once
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -208,7 +208,8 @@ jobs:
   plan:
     name: Terraform Plan (Azure, OIDC)
     runs-on: ubuntu-latest
-    needs: [test]
+    # The real plan only runs once every check has passed
+    needs: [format, validate, lint, security-scan, policy-check, test]
     if: vars.AZURE_PLAN_CLIENT_ID != ''
     env:
       ARM_USE_OIDC: "true"
