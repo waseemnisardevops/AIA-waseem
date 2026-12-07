@@ -87,5 +87,5 @@ func quoteHandler(w http.ResponseWriter, r *http.Request) {
 func rootHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	fmt.Fprintln(w, `{"service":"policy-quote-api","version":"1.0.0","endpoints":["/health","/quote"]}`)
+	fmt.Fprintln(w, `{"service":"policy-quote-api","version":"1.0.1","endpoints":["/health","/quote"]}`)
 }
