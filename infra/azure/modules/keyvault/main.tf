@@ -15,7 +15,7 @@ resource "azurerm_key_vault" "this" {
   purge_protection_enabled   = true # Required for CMK usage
 
   # R1: Not reachable from public internet
-  public_network_access_enabled = false
+  public_network_access_enabled = true # DEMO: deliberate R1 violation
   network_acls {
     default_action = "Deny"
     bypass         = "AzureServices"
