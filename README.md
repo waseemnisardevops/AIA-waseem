@@ -48,7 +48,7 @@ OpenTofu is a drop-in alternative; I would switch if the group objects to Terraf
 
 Both pipelines run without a cloud account. The infra pipeline validates, lints and scans the Terraform, then runs `terraform test` with a mocked Azure provider. The app pipeline builds the container image, runs Trivy (scan and SBOM), and runs the Kyverno admission tests in a `kind` cluster.
 
-Cloud sign-in uses OIDC federation (`azure/login`, no client secret). Those steps run only when the repository variables `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` are set, so they are skipped in this repository.
+Cloud sign-in uses OIDC federation (`azure/login`, no client secret). The Azure side is in `infra/azure/github-oidc.tf`: a read-only **plan** identity trusted for `main` and pull requests, and a **release** identity trusted only for the `staging` environment, which may only import images into the registry. The workflow steps run only when the repository variables `AZURE_PLAN_CLIENT_ID` or `AZURE_RELEASE_CLIENT_ID`, plus `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` and `ACR_NAME`, are set, so they are skipped in this repository.
 
 **Pipeline status:** See the Actions tab on this repository.
 
@@ -119,7 +119,7 @@ Both pipelines are green on `main`.
 
 | Area | Status |
 |------|--------|
-| Terraform fmt, validate, TFLint, Checkov (64 pass, 4 documented skips in `infra/azure/.checkov.yaml`) | Runs in CI |
+| Terraform fmt, validate, TFLint, Checkov (65 pass, 4 documented skips in `infra/azure/.checkov.yaml`) | Runs in CI |
 | OPA unit tests and Conftest on compliant and non-compliant plan fixtures | Runs in CI |
 | Go build and tests, image build, Trivy scan, CycloneDX SBOM (Trivy, kept as a build artifact) | Runs in CI |
 | Kyverno admission in a kind cluster (compliant pod admitted, non-compliant rejected) | Runs in CI |

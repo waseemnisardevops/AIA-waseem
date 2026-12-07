@@ -57,11 +57,6 @@ variable "aks_kubelet_identity_principal_id" {
   default     = null
 }
 
-variable "ci_pipeline_principal_id" {
-  type        = string
-  description = "CI pipeline service principal for AcrPush"
-  default     = null
-}
 
 variable "tags" {
   type        = map(string)

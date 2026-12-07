@@ -174,7 +174,6 @@ module "acr" {
   cmk_identity_client_id            = azurerm_user_assigned_identity.acr.client_id
   acr_identity_id                   = azurerm_user_assigned_identity.acr.id
   aks_kubelet_identity_principal_id = azurerm_user_assigned_identity.aks_kubelet.principal_id
-  ci_pipeline_principal_id          = var.ci_pipeline_principal_id
   tags                              = local.common_tags
 
   depends_on = [module.keyvault, azurerm_role_assignment.acr_kv_crypto]

@@ -28,6 +28,9 @@ resource "azurerm_container_registry" "this" {
 
   # R1: Disable public access; all traffic via private endpoint
   public_network_access_enabled = false
+  # Trusted Azure services may still reach the registry. Expected to be needed
+  # for `az acr import` while public access is off (ADR-2); to verify on Azure.
+  network_rule_bypass_option = "AzureServices"
 
   # R6: Enable content trust for image signing (Notation/Notary v2)
   # Note: Notation signing is registry-independent; ACR Premium supports it natively.
@@ -79,13 +82,4 @@ resource "azurerm_role_assignment" "aks_acr_pull" {
   principal_id         = var.aks_kubelet_identity_principal_id
 
   skip_service_principal_aad_check = true
-}
-
-# --- RBAC: Allow CI pipeline to push images ---
-
-resource "azurerm_role_assignment" "ci_acr_push" {
-  count                = var.ci_pipeline_principal_id != null ? 1 : 0
-  scope                = azurerm_container_registry.this.id
-  role_definition_name = "AcrPush"
-  principal_id         = var.ci_pipeline_principal_id
 }

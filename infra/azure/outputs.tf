@@ -32,3 +32,18 @@ output "nat_gateway_public_ip" {
   value       = module.network.nat_gateway_public_ip
   description = "Static outbound IP of the AKS NAT Gateway"
 }
+
+output "github_plan_client_id" {
+  value       = azurerm_user_assigned_identity.github_plan.client_id
+  description = "Set as repository variable AZURE_PLAN_CLIENT_ID (infra plan job)"
+}
+
+output "github_release_client_id" {
+  value       = azurerm_user_assigned_identity.github_release.client_id
+  description = "Set as repository variable AZURE_RELEASE_CLIENT_ID (app push-sign job)"
+}
+
+output "acr_name" {
+  value       = module.acr.acr_name
+  description = "Set as repository variable ACR_NAME"
+}

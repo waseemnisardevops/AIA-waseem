@@ -79,6 +79,8 @@ The registry has public network access disabled (R1), so a GitHub-hosted runner 
 
 Choice: start with 1 and validate it in a real subscription (deliverable B7). Fall back to 3 if signatures cannot be carried across.
 
+**What is built for option 1:** the `push-sign` job runs `az acr import` after signing (skipped without Azure). In `infra/azure/github-oidc.tf`, a release identity trusts only `repo:waseemnisardevops/AIA-waseem:environment:staging` and holds a custom role on the registry with two actions only: read, and `importImage/action`. The registry allows trusted Azure services (`network_rule_bypass_option = "AzureServices"`). These settings are asserted by the Terraform tests. **Still to verify on Azure:** that import works with public access off, and whether the Notation signature is copied with the image.
+
 ### Open problem: Terraform apply against private resources
 
 `terraform plan` can run on a hosted runner. `apply` cannot create keys in a Key Vault with public access disabled, or write to private state storage, because those are data-plane calls. Options: a short-lived, audited firewall exception during apply; running apply from a pipeline inside Azure; or Option F. This is the same R1 versus R2 trade-off as above and is not demonstrated here.

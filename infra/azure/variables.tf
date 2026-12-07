@@ -37,11 +37,6 @@ variable "aks_admin_group_object_ids" {
   default     = []
 }
 
-variable "ci_pipeline_principal_id" {
-  type        = string
-  description = "Service principal or managed identity for CI pipeline (AcrPush)"
-  default     = null
-}
 
 # --- R12: Mandatory tags ---
 
@@ -69,4 +64,10 @@ variable "cost_centre" {
 variable "owner" {
   type        = string
   description = "Owner email or team name (mandatory tag)"
+}
+
+variable "github_repository" {
+  type        = string
+  description = "GitHub repository (owner/name) whose workflows may sign in to Azure with OIDC"
+  default     = "waseemnisardevops/AIA-waseem"
 }

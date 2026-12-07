@@ -33,6 +33,32 @@ run "platform_plans_and_is_tagged" {
     condition     = azurerm_federated_identity_credential.policy_quote_api.subject == "system:serviceaccount:policy-quote-api:policy-quote-api-sa"
     error_message = "R3: the app's workload identity must trust only its own service account"
   }
+
+  # Pipeline identities: GitHub OIDC only, exact subjects, least privilege (R3, B2)
+  assert {
+    condition = alltrue([for c in [
+      azurerm_federated_identity_credential.github_plan_main,
+      azurerm_federated_identity_credential.github_plan_pr,
+      azurerm_federated_identity_credential.github_release_staging,
+    ] : c.issuer == "https://token.actions.githubusercontent.com"])
+    error_message = "R3: pipeline identities must trust only GitHub's OIDC issuer"
+  }
+  assert {
+    condition     = azurerm_federated_identity_credential.github_release_staging.subject == "repo:waseemnisardevops/AIA-waseem:environment:staging"
+    error_message = "R3: the release identity must trust only the staging environment of this repository"
+  }
+  assert {
+    condition     = azurerm_federated_identity_credential.github_plan_main.subject == "repo:waseemnisardevops/AIA-waseem:ref:refs/heads/main"
+    error_message = "R3: the plan identity must trust only main and pull requests of this repository"
+  }
+  assert {
+    condition     = toset(azurerm_role_definition.acr_image_importer.permissions[0].actions) == toset(["Microsoft.ContainerRegistry/registries/read", "Microsoft.ContainerRegistry/registries/importImage/action"])
+    error_message = "Least privilege: the release identity may only read and import into the registry"
+  }
+  assert {
+    condition     = azurerm_role_assignment.github_plan_reader.role_definition_name == "Reader"
+    error_message = "Least privilege: the plan identity must be read-only"
+  }
 }
 
 # Non-compliant input: an unknown data classification is rejected
@@ -159,5 +185,9 @@ run "registry_is_private_with_no_admin_user" {
   assert {
     condition     = azurerm_container_registry.this.admin_enabled == false
     error_message = "R3: the registry admin (password) account must be disabled"
+  }
+  assert {
+    condition     = azurerm_container_registry.this.network_rule_bypass_option == "AzureServices"
+    error_message = "ADR-2: trusted Azure services must be able to import into the private registry"
   }
 }
