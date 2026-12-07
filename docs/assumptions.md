@@ -37,3 +37,4 @@ This document records assumptions made during the design and implementation, and
 | OQ-06 | Does the exception process (R8) need to integrate with an existing ITSM (e.g., ServiceNow)? Or is a GitHub Issue + approval workflow sufficient? | Platform Engineering Lead / ITSM team | Medium |
 | OQ-07 | Are there any BUs currently running workloads classified as "Restricted" (above "Confidential")? The design handles Confidential — Restricted may need dedicated HSM capacity. | Data owners per BU | Medium |
 | OQ-08 | What is the target RTO/RPO for the DR region (East Asia)? This determines whether AKS cluster bootstrap scripts must run automatically on failover. | CTO | Low for initial rollout |
+| OQ-09 | How long must compliance evidence (pipeline results, policy reports, approvals, scan results) be kept, and in what form? CI keeps it for 90 days; production would export it to write-once storage. | Compliance / Internal Audit | Medium |

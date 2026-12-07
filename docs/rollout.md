@@ -15,7 +15,7 @@ This document covers how BUs move from audit to enforcement mode, how the except
 | 1 | Deploy Kyverno to AKS clusters in `Audit` mode | Platform team |
 | 2 | Assign Azure Policy initiative at Management Group in `Audit` mode | Platform team |
 | 2 | Configure per-BU compliance dashboards in Defender for Cloud | Platform team + Audit team |
-| 3 | Onboard first BU (pilot) — create namespace, RBAC, ResourceQuota | Platform team + BU1 |
+| 3 | Onboard first BU (pilot): copy `deploy/platform/bus/bu-platform/` (namespace, quota, limit range, network policy, read-only role binding) and its Argo CD project | Platform team + BU1 |
 | 3 | Pilot BU deploys sample workload; policy violations surfaced, not blocked | BU1 engineers |
 | 4 | Review audit findings from pilot BU; update policies if false positives exist | Platform team |
 | 4 | Publish exception process and documentation to all BU leads | Platform team |
@@ -28,7 +28,7 @@ This document covers how BUs move from audit to enforcement mode, how the except
 
 | Week | Activity | Owner |
 |------|----------|-------|
-| 5–6 | Onboard remaining Azure BUs (namespaces, RBAC) | Platform team |
+| 5–6 | Onboard remaining Azure BUs with the same kit, one folder per BU | Platform team |
 | 5–6 | BU teams review audit findings; file exceptions for legitimate edge cases | BU leads |
 | 7 | Confirm all exception requests reviewed; approved exceptions documented | Security Lead |
 | 8 | Announce enforcement date (end of quarter, as per R8) | CTO / Platform team |

@@ -24,27 +24,29 @@ expect no  "BU developers cannot change deployments by hand"      create deploym
 expect no  "BU developers cannot read Secrets"                    get secrets -n "$NS"
 expect no  "BU developers cannot see another namespace"           get pods -n kube-system
 
-echo "== Quota: a pod larger than the BU's share"
-OUT=$(cat <<YAML | kubectl apply -f - 2>&1 || true
-apiVersion: v1
+pod() { # pod <name> <containers> <cpu per container> <memory per container>
+  echo "apiVersion: v1
 kind: Pod
 metadata:
-  name: too-big
+  name: $1
   namespace: $NS
-  labels: {app: too-big, bu-code: platform, data-class: Internal, cost-centre: CC-PLATFORM-001, owner: platform-team}
+  labels: {app: $1, bu-code: platform, data-class: Internal, cost-centre: CC-PLATFORM-001, owner: platform-team}
 spec:
   securityContext: {runAsNonRoot: true, runAsUser: 65532}
-  containers:
-    - name: app
+  containers:"
+  for i in $(seq 1 "$2"); do echo "    - name: c$i
       image: kslacrtestdev.azurecr.io/policy-quote-api:ci
       securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
-      resources:
-        requests: {cpu: "3", memory: 3Gi}
-        limits: {cpu: "3", memory: 3Gi}
-YAML
-)
-echo "Kubernetes said: $OUT"
-echo "$OUT" | grep -qiE "forbidden.*(exceeded quota|maximum)" \
-  && echo "PASS: oversized pod rejected by the BU's quota or limit range" \
-  || { echo "FAIL: oversized pod was not rejected by quota or limit range"; exit 1; }
+      resources: {requests: {cpu: \"$3\", memory: $4}, limits: {cpu: \"$3\", memory: $4}}"; done
+}
+rejected() { # rejected <description> <regex> <pod args...>
+  local desc=$1 rx=$2; shift 2
+  local out; out=$(pod "$@" | kubectl apply -f - 2>&1 || true)
+  echo "Kubernetes said: $out"
+  echo "$out" | grep -qiE "$rx" && echo "PASS: $desc" || { echo "FAIL: $desc"; exit 1; }
+}
+echo "== Limit range: one container larger than the per-container maximum"
+rejected "container over the per-container maximum is rejected (limit range)" "forbidden.*maximum" too-big 1 3 3Gi
+echo "== Quota: containers each within the maximum, but more than the BU's total share"
+rejected "pod over the BU's total share is rejected (resource quota)" "forbidden.*exceeded quota" too-many 5 900m 512Mi
 echo "ALL BU ONBOARDING CHECKS PASSED"

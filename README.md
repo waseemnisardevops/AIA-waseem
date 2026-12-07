@@ -44,6 +44,15 @@ This repository contains the design and implementation of a shared, secure path 
 
 OpenTofu is a drop-in alternative; I would switch if the group objects to Terraform's licence. Bicep would be the choice only if the platform were Azure-only.
 
+## How a BU team onboards
+
+1. **Platform team** copies `deploy/platform/bus/bu-platform/` to a folder for the new BU, sets the namespace and the BU's Entra ID group, and adds an Argo CD project like `deploy/gitops/appproject-bu-platform.yaml`. That gives the BU a namespace with a quota, a limit range, a network policy and read-only access (ADR-1).
+2. **BU team** puts its service in its own repository with a Dockerfile and Kubernetes manifests, and uses the same pipeline as `app/policy-quote-api` (build, test, Trivy gate, SBOM, signing, approval).
+3. **Releases** go through Git: Argo CD pulls the change into the BU's namespace, and Kyverno checks every pod.
+4. **Audit** reads the evidence per BU: see `docs/audit-evidence.md`.
+
+The pipeline is not yet a reusable workflow that BU repositories can call; today each repository would copy it.
+
 ## Running the Pipelines
 
 Both pipelines run without a cloud account. The infra pipeline validates, lints and scans the Terraform, then runs `terraform test` with a mocked Azure provider. The app pipeline builds the container image, runs Trivy (scan and SBOM), and runs the Kyverno admission tests in a `kind` cluster.
@@ -131,5 +140,7 @@ Both pipelines are green on `main`.
 | Trivy | Runs in CI. Two steps: a CRITICAL+HIGH report (non-blocking) and a gate that fails the build on any CRITICAL. Exceptions only through `app/policy-quote-api/.trivyignore.yaml`, each with an `expired_at` date. Current image: 0 findings |
 | Argo CD GitOps deploy (ADR-2) | Runs in CI (kind): Argo CD syncs the app from Git (`deploy/gitops/`), reverts manual drift, and leaves rotated secrets alone. Not installed on AKS by Terraform, and the production deploy job only prints the steps |
 | Runtime secret and rotation (B5) | Runs in CI (kind): the real app manifests deploy under Kyverno, the app reads a mounted secret, the secret is rotated, and the same pod serves the new value with 0 restarts. Evidence: `deploy/overlays/kind/test-rotation.sh`. Limit: a Kubernetes Secret stands in for the Key Vault CSI leg (`deploy/secretprovider/`), which needs a real Azure subscription |
+| BU onboarding kit (`deploy/platform/`) | Runs in CI (kind): applied to the BU namespace and tested (read-only access, no Secrets, no other namespaces, limit range and quota reject oversized pods). Network policy is applied, not tested in kind |
+| Compliance evidence per BU | Runs in CI: artifact `compliance-evidence` and the run summary (control results, per-BU policy reports, guardrails, Argo CD state, namespaces with no BU owner) and artifact `scan-evidence` (SBOM and Trivy results). See `docs/audit-evidence.md` |
 | Azure Policy definitions and assignments (`policy/azure-policy`) | Formatted and validated in CI. Not applied (no Azure account) |
 | Alibaba Cloud IaC | Skeleton, not validated |

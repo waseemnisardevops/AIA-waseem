@@ -27,7 +27,7 @@ load = lambda f: json.load(open(os.path.join(out, f))).get("items", [])
 controls = {  # result id -> (control, requirement)
     "admit_compliant":     ("Compliant pod admitted (approved registry, labels, non-root)", "R6, R12"),
     "reject_noncompliant": ("Non-compliant pod rejected (public image, no labels, root)", "R6, R12"),
-    "bu_onboarding":       ("BU guardrails: read-only RBAC, no Secrets, quota enforced", "ADR-1, R11"),
+    "bu_onboarding":       ("BU guardrails: read-only RBAC, no Secrets, limit range and quota enforced", "ADR-1, R11"),
     "gitops_sync":         ("App deployed from Git by Argo CD (no kubectl apply)", "ADR-2, R1, R2"),
     "self_heal":           ("Manual drift reverted to Git", "ADR-2, R8"),
     "rotation":            ("Rotated secret reaches the running pod, 0 restarts", "R4, B5"),
@@ -35,7 +35,9 @@ controls = {  # result id -> (control, requirement)
 }
 icon = {"success": "PASS", "failure": "FAIL", "skipped": "SKIPPED", "cancelled": "CANCELLED"}
 
-ns_bu = {n["metadata"]["name"]: n["metadata"].get("labels", {}).get("bu-code")
+def bu_of(labels):  # namespaces carry ksl.io/bu-code; pods and resources carry bu-code
+    return labels.get("bu-code") or labels.get("ksl.io/bu-code")
+ns_bu = {n["metadata"]["name"]: bu_of(n["metadata"].get("labels", {}))
          for n in load("namespaces.json")}
 bus = {ns: bu for ns, bu in ns_bu.items() if bu}
 
@@ -88,6 +90,15 @@ for ns, bu in sorted(bus.items()):
     r = reports.get(ns, {"pass": 0, "fail": 0, "warn": 0})
     g = guard.get(ns, {"quota": "none", "netpol": 0, "rbac": []})
     lines.append(f'| {bu} | {ns} | {r["pass"]} / {r["fail"]} / {r["warn"]} | {g["quota"]} | {g["netpol"]} | {", ".join(g["rbac"]) or "none"} | {apps.get(ns, "not managed")} |')
+unowned = [(ns, r) for ns, r in sorted(reports.items()) if ns not in bus and (r["fail"] or r["warn"])]
+lines += [
+    "",
+    "### Namespaces with no BU owner and policy findings",
+    "Resources outside any BU namespace that break a policy (for example components that existed before the policies were applied). Each needs an owner or an exception.",
+    "",
+    "| Namespace | Kyverno report fail / warn |",
+    "|-----------|----------------------------|",
+] + ([f'| {ns} | {r["fail"]} / {r["warn"]} |' for ns, r in unowned] or ["| none | - |"])
 lines += [
     "",
     "Raw evidence in this artifact: `namespaces.json`, `kyverno-clusterpolicies.json`, `kyverno-policyreports.json`, "
