@@ -14,11 +14,16 @@ Solid boxes are implemented in this repository (Terraform written, validated and
 
 ```mermaid
 flowchart TB
-    subgraph Internet["Public Internet"]
-        Dev["Developer"]
+    subgraph Corp["Kestrel Life corporate network (office or VPN)"]
+        Dev["Developers and\nplatform engineers\n(Entra ID sign-in)"]
+        Egress["Corporate internet egress\n(proxy / firewall)"]
+        Hub["Corporate network edge\n(VPN gateway or ExpressRoute)"]
+    end
+
+    subgraph GitHub["GitHub.com (SaaS on the public internet)"]
+        Git["Repositories\n(app, infra, GitOps)\nSSO to the GitHub organisation"]
         Runner["GitHub-hosted runner\n(build, scan, sign)"]
         Stage["Staging registry (GHCR)\nstand-in in this repo"]
-        Git["GitOps Git repo\n(image tag)"]
     end
 
     subgraph Azure_SEA["Azure: Southeast Asia (primary)"]
@@ -49,7 +54,11 @@ flowchart TB
         AKS_DR["AKS, Key Vault\n(same pattern, designed only)"]
     end
 
-    Dev -->|"git push"| Git
+    Dev -->|"git push, pull requests\n(HTTPS)"| Egress
+    Egress -->|"to GitHub.com"| Git
+    Git -->|"triggers workflows"| Runner
+    Dev -.->|"admin access only\n(kubectl, Azure portal)"| Hub
+    Hub -.->|"private connection\nto the VNet"| VNet
     Runner -->|"1. push signed image"| Stage
     Runner -->|"2. OIDC login, az acr import"| ARM
     ARM -->|"3. triggers import"| ACR
@@ -68,10 +77,13 @@ flowchart TB
     ACR -.->|"geo-replication"| ACR_DR
 
     classDef designed fill:#fff3cd,stroke:#b8860b,stroke-dasharray: 5 5
-    class Argo,AKS_DR,Stage,NS designed
+    class Argo,AKS_DR,Stage,NS,Egress,Hub designed
 ```
 
+**Where people sit:** developers and platform engineers work on the corporate network, in the office or over VPN. They are never on the public internet directly. GitHub.com is a SaaS service, so they still reach it, but through the corporate egress, signing in with Entra ID single sign-on. Admin access to private Azure resources (for example `kubectl` against the private API server) goes over a private connection from the corporate network into the VNet. Normal deployments need no such access: they go through Git and Argo CD.
+
 **What is not shown or not solved:**
+- The corporate egress, the VPN gateway or ExpressRoute, and the hub network that links the corporate network to the platform VNet are designed only. They are not in the Terraform (assumption A-14).
 - The registry has public access disabled, so the runner cannot push to it directly. Steps 1 to 4 (stage and import) are the preferred option in ADR-2 and have not been tested; whether signatures carry across the import is unverified.
 - Outbound traffic leaves through a NAT Gateway (fixed IP, built in Terraform). It does not restrict destinations. Azure Firewall with domain rules is the stronger option and is not built (ADR-2).
 - The China BU is not in this diagram. It runs on Alibaba Cloud (Diagram 4).
@@ -82,7 +94,7 @@ flowchart TB
 
 ```mermaid
 sequenceDiagram
-    participant Dev as Developer
+    participant Dev as Developer (corporate network)
     participant GH as GitHub.com
     participant Runner as GitHub-hosted runner
     participant Stage as Staging registry (GHCR)
