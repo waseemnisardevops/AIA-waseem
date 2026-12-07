@@ -1,0 +1,11 @@
+# BU onboarding kit (ADR-1): the guardrails the PLATFORM team applies to every BU
+# namespace on a shared cluster. BU teams cannot change these objects: their Argo CD
+# project blocks ResourceQuota, LimitRange and NetworkPolicy (deploy/gitops/).
+# One small folder per BU under deploy/platform/bus/ sets the namespace and group.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - resourcequota.yaml
+  - limitrange.yaml
+  - networkpolicy.yaml
+  - rolebinding.yaml

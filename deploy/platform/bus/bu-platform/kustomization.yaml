@@ -1,0 +1,16 @@
+# Onboarding for the sample BU "platform", whose workload is policy-quote-api.
+# To onboard another BU: copy this folder, change the namespace and the group.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: policy-quote-api
+resources:
+  - ../../bu-onboarding
+patches:
+  - target:
+      kind: RoleBinding
+      name: bu-developers-view
+    patch: |-
+      - op: replace
+        path: /subjects/0/name
+        # Production: the BU's Entra ID group object ID
+        value: bu-platform-developers

@@ -1,0 +1,13 @@
+# Caps what one BU can use on the shared cluster, so it cannot starve the others
+# (noisy neighbour, ADR-1, R11). Sized per BU at onboarding; these are sample values.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: bu-quota
+spec:
+  hard:
+    pods: "10"
+    requests.cpu: "2"
+    requests.memory: 2Gi
+    limits.cpu: "4"
+    limits.memory: 4Gi

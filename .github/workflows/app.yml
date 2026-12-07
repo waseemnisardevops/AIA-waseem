@@ -6,8 +6,9 @@
 #
 # Jobs:
 #   build-test -> container-build -> scan (Trivy report, CRITICAL gate, SBOM)
-#   k8s-policy-test (kind, runs in parallel): Kyverno admission, Argo CD sync and
-#     self-heal, secret rotation, image signature verification at admission
+#   k8s-policy-test (kind, runs in parallel): BU onboarding kit, Kyverno admission,
+#     Argo CD sync and self-heal, secret rotation, image signature verification,
+#     then a per-BU compliance evidence pack (artifact + run summary)
 #   push-sign (push to main only): push to GHCR, Notation sign and verify, then
 #     Azure OIDC login and ACR import (skipped unless Azure variables are set)
 #   deploy-prod: waits for approval on the "production" environment
@@ -177,11 +178,23 @@ jobs:
           output: sbom.cdx.json
           skip-setup-trivy: true
 
-      - name: Upload SBOM
+      # Full findings (all severities) as machine-readable audit evidence
+      - name: Trivy results (JSON evidence)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          input: /tmp/image.tar
+          format: json
+          output: trivy-results.json
+          skip-setup-trivy: true
+
+      - name: Upload SBOM and scan results
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: sbom
-          path: sbom.cdx.json
+          name: scan-evidence
+          path: |
+            sbom.cdx.json
+            trivy-results.json
+          retention-days: 90
 
   # ── 4. Kubernetes tests in a kind cluster (B4, B5, R6, ADR-2) ──────────────
   k8s-policy-test:
@@ -238,7 +251,13 @@ jobs:
           kubectl get clusterpolicy -o wide 2>/dev/null || true
           echo "Kyverno policies ready"
 
+      # ── ADR-1: the platform onboards the BU namespace before any workload ──
+      - name: TEST — BU onboarding kit (read-only RBAC, quota)
+        id: bu_onboarding
+        run: ./deploy/platform/test-bu-onboarding.sh
+
       - name: TEST — Compliant pod should be ADMITTED
+        id: admit_compliant
         run: |
           echo "Testing compliant pod (should succeed)..."
           kubectl apply -f deploy/base/test-compliant-pod.yaml \
@@ -246,6 +265,7 @@ jobs:
             || (echo "FAIL: Compliant pod was incorrectly rejected" && exit 1)
 
       - name: TEST — Non-compliant pod should be DENIED
+        id: reject_noncompliant
         run: |
           echo "Testing non-compliant pod (should be rejected by Kyverno)..."
           kubectl apply -f deploy/base/test-noncompliant-pod.yaml 2>&1 && {
@@ -272,6 +292,7 @@ jobs:
           kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=240s
 
       - name: Deploy the app through Argo CD (pull from Git, no kubectl apply)
+        id: gitops_sync
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
@@ -288,6 +309,7 @@ jobs:
           kubectl -n argocd get application policy-quote-api
 
       - name: TEST — self-heal reverts manual drift
+        id: self_heal
         run: |
           # Someone changes the live Deployment by hand. Argo CD must put it back to Git.
           kubectl -n policy-quote-api scale deploy/policy-quote-api --replicas=3
@@ -299,6 +321,7 @@ jobs:
           echo "FAIL: drift was not reverted"; exit 1
 
       - name: TEST — secret is read at runtime and a rotated secret reaches the pod
+        id: rotation
         run: ./deploy/overlays/kind/test-rotation.sh
 
       # ── R6: signature verification at admission ──
@@ -311,7 +334,29 @@ jobs:
           notation version
 
       - name: TEST — Kyverno admits only images signed by the trusted key
+        id: signatures
         run: ./policy/kyverno/tests/test-verify-images.sh
+
+      # ── Audit evidence per BU (docs/audit-evidence.md) ──
+      - name: Collect compliance evidence
+        if: always()
+        env:
+          RESULT_admit_compliant: ${{ steps.admit_compliant.outcome }}
+          RESULT_reject_noncompliant: ${{ steps.reject_noncompliant.outcome }}
+          RESULT_bu_onboarding: ${{ steps.bu_onboarding.outcome }}
+          RESULT_gitops_sync: ${{ steps.gitops_sync.outcome }}
+          RESULT_self_heal: ${{ steps.self_heal.outcome }}
+          RESULT_rotation: ${{ steps.rotation.outcome }}
+          RESULT_signatures: ${{ steps.signatures.outcome }}
+        run: ./policy/evidence/collect-cluster-evidence.sh evidence
+
+      - name: Upload compliance evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: compliance-evidence
+          path: evidence/
+          retention-days: 90
 
       - name: Debug on failure
         if: failure()

@@ -1,0 +1,16 @@
+# The BU's developers get READ-ONLY access to their own namespace. They deploy through
+# Git and Argo CD, not kubectl. The built-in "view" role cannot read Secrets.
+# The group name is set per BU (deploy/platform/bus/). On AKS it is the Entra ID group's
+# object ID.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: bu-developers-view
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: view
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: BU_DEVELOPERS_GROUP # replaced per BU

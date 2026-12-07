@@ -1,0 +1,19 @@
+# Per-container defaults and maximums. Containers without requests or limits get the
+# defaults, so the quota above can always be enforced; no single container can take
+# more than the maximum.
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: bu-limits
+spec:
+  limits:
+    - type: Container
+      defaultRequest:
+        cpu: 50m
+        memory: 64Mi
+      default:
+        cpu: 250m
+        memory: 256Mi
+      max:
+        cpu: "1"
+        memory: 1Gi
